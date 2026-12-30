@@ -450,10 +450,130 @@
     return { valid: errors.length === 0, errors };
   }
 
+  /**
+   * Picks one random valid Christmas Friend for a specific giver during a live
+   * one-by-one draw, ensuring the remaining unassigned participants can still
+   * complete a valid draw (so the last person never gets stuck with themselves).
+   *
+   * @param {string} giverName
+   * @param {string[]} rawParticipants
+   * @param {Array<{giver: string, receiver: string}>} existingPairs
+   * @param {Object} [options]
+   * @param {Array<{from: string, to: string, mutual?: boolean} | [string, string]>} [options.exclusions]
+   * @param {boolean} [options.noMutualPairs=false]
+   * @param {() => number} [options.rng]
+   * @param {number} [options.maxSteps=100000]
+   * @returns {string} Chosen receiver name
+   */
+  function pickRandomFriend(giverName, rawParticipants, existingPairs = [], options = {}) {
+    const participants = normalizeParticipants(rawParticipants);
+    const n = participants.length;
+    if (n < 2) {
+      throw new Error('Add at least 2 participants to pick a random Christmas Friend.');
+    }
+
+    const indexByKey = new Map(participants.map((name, idx) => [name.toLowerCase(), idx]));
+    const giverKey = String(giverName ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!indexByKey.has(giverKey)) {
+      throw new Error(`Participant "${giverName}" is not in the list.`);
+    }
+
+    const giverIdx = indexByKey.get(giverKey);
+    const excluded = buildExclusionSets(participants, options.exclusions);
+    const allowed = buildAllowedLists(n, excluded);
+    const noMutualPairs = Boolean(options.noMutualPairs);
+    const rng = options.rng;
+    const maxSteps = options.maxSteps ?? 100000;
+
+    const assigned = new Array(n).fill(-1);
+    const receiverUsed = new Array(n).fill(false);
+
+    for (const pair of existingPairs) {
+      const gKey = String(pair?.giver ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const rKey = String(pair?.receiver ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+      if (!indexByKey.has(gKey) || !indexByKey.has(rKey)) continue;
+      const g = indexByKey.get(gKey);
+      const r = indexByKey.get(rKey);
+      assigned[g] = r;
+      receiverUsed[r] = true;
+    }
+
+    if (assigned[giverIdx] !== -1) {
+      throw new Error(`${participants[giverIdx]} already drew a Christmas Friend.`);
+    }
+
+    function canFinish() {
+      const remaining = [];
+      for (let i = 0; i < n; i += 1) {
+        if (assigned[i] === -1) remaining.push(i);
+      }
+      if (remaining.length === 0) return true;
+
+      let steps = 0;
+      function bt(left) {
+        if (left === 0) return true;
+        if (steps > maxSteps) return false;
+        steps += 1;
+
+        let bestG = -1;
+        let bestList = null;
+        for (const g of remaining) {
+          if (assigned[g] !== -1) continue;
+          const cands = [];
+          for (const r of allowed[g]) {
+            if (receiverUsed[r]) continue;
+            if (noMutualPairs && assigned[r] === g) continue;
+            cands.push(r);
+          }
+          if (cands.length === 0) return false;
+          if (!bestList || cands.length < bestList.length) {
+            bestG = g;
+            bestList = cands;
+            if (cands.length === 1) break;
+          }
+        }
+
+        for (const r of bestList) {
+          assigned[bestG] = r;
+          receiverUsed[r] = true;
+          if (bt(left - 1)) {
+            receiverUsed[r] = false;
+            assigned[bestG] = -1;
+            return true;
+          }
+          receiverUsed[r] = false;
+          assigned[bestG] = -1;
+        }
+        return false;
+      }
+
+      return bt(remaining.length);
+    }
+
+    const candidates = shuffle(
+      allowed[giverIdx].filter((r) => !receiverUsed[r] && (!noMutualPairs || assigned[r] !== giverIdx)),
+      rng
+    );
+
+    for (const candidate of candidates) {
+      assigned[giverIdx] = candidate;
+      receiverUsed[candidate] = true;
+      const solvable = canFinish();
+      receiverUsed[candidate] = false;
+      assigned[giverIdx] = -1;
+      if (solvable) {
+        return participants[candidate];
+      }
+    }
+
+    throw new Error(`No valid random Christmas Friend left for ${participants[giverIdx]} under the current rules.`);
+  }
+
   return {
     shuffle,
     normalizeParticipants,
     generateAssignments,
-    verifyAssignments
+    verifyAssignments,
+    pickRandomFriend
   };
 });

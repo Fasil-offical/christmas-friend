@@ -145,3 +145,35 @@ test('distribution is roughly uniform across repeated draws', () => {
     assert.ok(count > 75 && count < 195, `Expected roughly 133 for ${target}, got ${count}`);
   }
 });
+
+test('pickRandomFriend completes a full sequential draw without deadlocks', () => {
+  const names = ['Asha', 'Ben', 'Diya', 'Joel', 'Maya'];
+  const exclusions = [{ from: 'Asha', to: 'Ben', mutual: true }];
+
+  for (let seed = 1; seed <= 25; seed += 1) {
+    const rng = makeSeededRng(seed);
+    const picks = [];
+    for (const giver of names) {
+      const receiver = CF.pickRandomFriend(giver, names, picks, {
+        exclusions,
+        noMutualPairs: true,
+        rng
+      });
+      picks.push({ giver, receiver });
+    }
+    const check = CF.verifyAssignments(names, picks, {
+      exclusions,
+      noMutualPairs: true
+    });
+    assert.equal(check.valid, true, `seed ${seed}: ${check.errors.join(', ')}`);
+  }
+});
+
+test('pickRandomFriend prevents self-pick trap on remaining participants', () => {
+  const names = ['A', 'B', 'C'];
+  const existing = [{ giver: 'A', receiver: 'B' }];
+  // If B picked A, C would be stuck with C. Solver must pick C for B.
+  const receiver = CF.pickRandomFriend('B', names, existing, { noMutualPairs: false });
+  assert.equal(receiver, 'C');
+});
+

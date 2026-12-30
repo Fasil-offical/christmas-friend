@@ -1,58 +1,56 @@
 # Christmas Friend
 
-A general-purpose **Christmas Friend** (Secret Santa) generator and web app built with zero external dependencies.
+A general-purpose, cloud-ready **Christmas Friend** (Secret Santa) web app with festive animations, local accounts, wishlist hints, random live spinner draws, and gift meeting scheduling.
 
-## The Logic
+> **Local first, Cloud later:** Everything currently runs purely in the browser (`localStorage`) with zero external dependencies. Account and saved-event operations go through `auth-store.js`, ready to swap in Firebase Auth / Firestore or any backend API later.
 
-A valid **Christmas Friend** draw is a random **derangement** of all participants:
+## Features
 
-1. **Everyone gives once** — each participant is paired with one recipient.
-2. **Everyone receives once** — no person is left out or assigned twice.
-3. **No self-assignment** — nobody draws their own name (`giver ≠ receiver`).
-4. **No mutual pairs (optional, recommended)** — prevents `A → B` and `B → A` from happening at the same time (requires 3+ people).
-5. **Single closed loop (default)** — shuffles everyone into one cycle (`A → B → C → D → A`), which automatically satisfies all rules above when there are no exclusions.
-6. **Custom exclusions (optional)** — supports one-way (`A → B`) and two-way (`A ↔ B`) exclusions (e.g., partners, roommates, or last year’s match). When exclusions are present, a randomized backtracking solver with Warnsdorff / MRV heuristics finds a valid assignment or reports clearly if the constraints are impossible.
-7. **Fairness & verification** — uses `crypto.getRandomValues` with Fisher–Yates shuffling and self-verifies every draw before displaying it.
-
-## Files
-
-- `christmas-friend.js` — Reusable matching and verification module (works in both browsers and Node.js).
-- `index.html`, `styles.css`, `app.js` — Responsive web app with:
-  - Single-name entry or bulk paste
-  - Optional exclusion rules and event details (title, budget, date)
-  - Private **Pass & Reveal** dialog so each friend only sees their own match
-  - Guarded **Organizer View** with copy-all, CSV, and JSON export
-  - Local-only persistence (`localStorage`) — no backend or tracking
-- `test/christmas-friend.test.mjs` — Unit tests covering core invariants, exclusions, edge cases, and distribution fairness.
+- **Designs & Animations**
+  - Dual festive themes: **Light Paper** and **Pine Night** (plus **System** default), synced via `<meta name="color-scheme">`
+  - Gentle canvas snowfall animation (automatically respects `prefers-reduced-motion` and has a toggle in Settings)
+  - Gift shuffle overlay during full draws, animated sealed wax-seal envelope reveals, slot-reel ticker for live random picks, and confetti bursts
+- **Local Login & Saved Events (`auth-store.js`)**
+  - Create account / Sign in / Profile / Sign out using salted Web Crypto SHA-256 hashing in local demo mode
+  - Guest access works immediately without a login wall
+  - Save, reload, and delete multiple Christmas Friend events per local account
+- **Participant Options**
+  - Add participants with **Name**, optional **Email/Phone**, and optional **Wishlist hint**
+  - Bulk paste (`Name`, or `Name | Wishlist | Contact`)
+  - Search/filter, shuffle order, and one-way (`A → B`) / two-way (`A ↔ B`) exclusion rules
+- **Draw Modes (`christmas-friend.js`)**
+  - **Full Group Draw**: Single closed loop (`A → B → C → A`) or general derangement with optional no-mutual-pairs rule
+  - **Quick Random Pick Spinner**: Draw one friend at a time live—checks solvability at each step so the last person never gets stuck with themselves
+  - **Pass & Reveal** sealed envelopes and guarded **Organizer View** (copy slips, CSV, JSON)
+- **Gift Meeting Date & Time**
+  - Schedule **Date**, **Time**, **Venue / Meeting Link**, **Budget** (e.g. `₹500`), and **Dress Code / Note**
+  - Live **Countdown timer** (`Days : Hrs : Min : Sec`)
+  - One-click **`.ics` calendar invite** download
 
 ## Run Locally
 
-### Web app
-Open `index.html` directly in any browser, or serve it locally:
+Open `index.html` directly in a browser, or start a quick local server:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-### Logic module (Node.js)
-
-```js
-const { generateAssignments, verifyAssignments } = require('./christmas-friend.js');
-
-const result = generateAssignments(['Asha', 'Ben', 'Diya', 'Joel'], {
-  singleCycle: true,
-  exclusions: [{ from: 'Asha', to: 'Ben', mutual: true }]
-});
-
-console.log(result.pairs);
-console.log(verifyAssignments(['Asha', 'Ben', 'Diya', 'Joel'], result.pairs, {
-  singleCycle: true,
-  exclusions: [{ from: 'Asha', to: 'Ben', mutual: true }]
-}));
-```
-
-### Run tests
+## Run Tests
 
 ```bash
 node --test test/christmas-friend.test.mjs
 ```
+
+## Connecting to Cloud Later
+
+Replace the implementation inside `auth-store.js` while keeping the same async contract:
+
+- `getSession()`
+- `signUp({ name, email, password })`
+- `signIn({ email, password })`
+- `signOut()`
+- `listEvents()`
+- `saveEvent(eventData)`
+- `deleteEvent(eventId)`
+
+Then deploy the static files to Cloud Run, Firebase Hosting, or GitHub Pages.
