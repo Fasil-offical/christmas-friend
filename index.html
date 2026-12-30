@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Christmas Friend — Fair Secret Santa Draw</title>
+  <meta name="description" content="A general, privacy-friendly Christmas Friend (Secret Santa) generator with single-loop draws, custom exclusions, and pass-and-reveal cards." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">✶</span>
+        <div>
+          <h1>Christmas Friend</h1>
+          <p class="subtitle">Fair, private Secret Santa draws with flexible rules.</p>
+        </div>
+      </div>
+      <div class="header-actions" id="headerActions" hidden>
+        <button type="button" class="btn btn-quiet" id="editSetupBtn">Edit participants</button>
+        <button type="button" class="btn btn-secondary" id="redrawBtn">Draw again</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <!-- Setup View -->
+    <section id="setupView" class="panel" aria-labelledby="setupHeading">
+      <div class="section-head">
+        <h2 id="setupHeading">1. Add participants</h2>
+        <button type="button" class="link-btn" id="toggleBulkBtn" aria-expanded="false" aria-controls="bulkArea">
+          Paste a list
+        </button>
+      </div>
+
+      <form id="addParticipantForm" class="add-row" novalidate>
+        <div class="field-grow">
+          <label for="participantInput" class="sr-only">Participant name</label>
+          <input
+            id="participantInput"
+            name="participant"
+            type="text"
+            placeholder="Enter a name (e.g. Asha, Ben, Diya)"
+            autocomplete="off"
+            maxlength="60"
+          />
+        </div>
+        <button type="submit" class="btn btn-primary">Add</button>
+      </form>
+
+      <div id="bulkArea" class="bulk-area" hidden>
+        <label for="bulkInput" class="field-label">One name per line (or comma-separated)</label>
+        <textarea id="bulkInput" rows="4" placeholder="Asha&#10;Ben&#10;Diya&#10;Joel"></textarea>
+        <div class="bulk-actions">
+          <button type="button" class="btn btn-secondary" id="importBulkBtn">Add names</button>
+          <button type="button" class="btn btn-quiet" id="cancelBulkBtn">Cancel</button>
+        </div>
+      </div>
+
+      <p id="setupError" class="feedback error" role="alert" hidden></p>
+
+      <div class="chip-header">
+        <span id="participantCount" class="muted">0 participants</span>
+        <div class="chip-actions">
+          <button type="button" class="link-btn" id="loadSampleBtn">Load example</button>
+          <button type="button" class="link-btn danger-link" id="clearAllBtn" hidden>Clear all</button>
+        </div>
+      </div>
+
+      <ul id="participantList" class="chip-list" aria-label="Added participants"></ul>
+
+      <hr class="divider" />
+
+      <div class="section-head">
+        <h2>2. Rules</h2>
+      </div>
+
+      <div class="rules-grid">
+        <label class="toggle-row">
+          <input type="checkbox" id="singleCycleToggle" checked />
+          <span>
+            <strong>Single closed loop</strong>
+            <small>Everyone connects in one big circle (A → B → C → A). Automatically prevents mutual pairs.</small>
+          </span>
+        </label>
+
+        <label class="toggle-row" id="mutualRuleRow">
+          <input type="checkbox" id="noMutualToggle" checked />
+          <span>
+            <strong>Prevent mutual pairs (A ↔ B)</strong>
+            <small>Two people will never draw each other simultaneously (requires 3+ people).</small>
+          </span>
+        </label>
+      </div>
+
+      <details class="optional-block" id="exclusionsDetails">
+        <summary>Optional: Exclusion rules <span id="exclusionCount" class="count-tag" hidden>0</span></summary>
+        <p class="help-text">Prevent specific pairings—for example, partners, siblings, or last year’s match.</p>
+
+        <div class="exclusion-form">
+          <label class="sr-only" for="excludeFrom">Giver</label>
+          <select id="excludeFrom"></select>
+          <span class="arrow-label" aria-hidden="true">cannot draw</span>
+          <label class="sr-only" for="excludeTo">Receiver</label>
+          <select id="excludeTo"></select>
+          <label class="inline-check">
+            <input type="checkbox" id="excludeMutual" checked />
+            Both ways
+          </label>
+          <button type="button" class="btn btn-secondary" id="addExclusionBtn">Add rule</button>
+        </div>
+        <p id="exclusionError" class="feedback error" role="alert" hidden></p>
+        <ul id="exclusionList" class="rule-list" aria-label="Exclusion rules"></ul>
+      </details>
+
+      <details class="optional-block">
+        <summary>Optional: Event note</summary>
+        <div class="meta-grid">
+          <label class="field">
+            <span>Event name</span>
+            <input type="text" id="eventTitle" placeholder="Christmas Friend 2026" maxlength="80" />
+          </label>
+          <label class="field">
+            <span>Gift budget</span>
+            <input type="text" id="eventBudget" placeholder="e.g. ₹500 / $20" maxlength="40" />
+          </label>
+          <label class="field">
+            <span>Exchange date</span>
+            <input type="text" id="eventDate" placeholder="e.g. 24 Dec, 5 PM" maxlength="40" />
+          </label>
+        </div>
+      </details>
+
+      <div class="draw-bar">
+        <button type="button" class="btn btn-primary btn-lg" id="drawBtn">Draw Christmas Friends</button>
+        <p class="help-text">Runs entirely in your browser—names are never sent to a server.</p>
+      </div>
+    </section>
+
+    <!-- Reveal View -->
+    <section id="revealView" class="panel" aria-labelledby="revealHeading" hidden>
+      <div class="section-head">
+        <div>
+          <h2 id="revealHeading">Pass &amp; reveal</h2>
+          <p class="help-text" id="revealSubtitle">Tap your name to privately view your Christmas Friend.</p>
+        </div>
+        <span class="progress-pill" id="revealProgress">0 / 0 revealed</span>
+      </div>
+
+      <div id="eventSummary" class="event-banner" hidden></div>
+
+      <div id="revealGrid" class="reveal-grid"></div>
+
+      <hr class="divider" />
+
+      <div class="organizer-bar">
+        <div>
+          <h3>Organizer tools</h3>
+          <p class="help-text">Keep pairings hidden, or unlock the full list to share slips manually.</p>
+        </div>
+        <div class="organizer-actions">
+          <button type="button" class="btn btn-secondary" id="organizerToggleBtn">View all pairings</button>
+          <button type="button" class="btn btn-quiet" id="resetRevealsBtn">Reset reveal status</button>
+        </div>
+      </div>
+
+      <div id="organizerPanel" class="organizer-panel" hidden>
+        <div class="toolbar">
+          <span class="copy">
+            <button type="button" class="btn btn-secondary" command="--copy" commandfor="copySummarySource">
+              Copy all pairings
+            </button>
+            <span class="tip" role="status"></span>
+          </span>
+          <button type="button" class="btn btn-quiet" id="downloadCsvBtn">Download CSV</button>
+          <button type="button" class="btn btn-quiet" id="downloadJsonBtn">Download JSON</button>
+        </div>
+
+        <pre id="copySummarySource" class="sr-only"></pre>
+
+        <div class="table-wrap">
+          <table class="pair-table">
+            <thead>
+              <tr>
+                <th scope="col">Giver</th>
+                <th scope="col">Christmas Friend (Receiver)</th>
+              </tr>
+            </thead>
+            <tbody id="organizerTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Logic Reference -->
+    <details class="panel logic-card">
+      <summary>How the Christmas Friend logic works</summary>
+      <div class="logic-body">
+        <p>
+          A valid <strong>Christmas Friend</strong> (Secret Santa) draw is a random
+          <em>derangement</em> of all participants—every person gives exactly once, receives
+          exactly once, and never draws themselves.
+        </p>
+        <ol>
+          <li><strong>Fair shuffle:</strong> Uses cryptographically strong randomness (<code>crypto.getRandomValues</code>) with Fisher–Yates shuffling.</li>
+          <li><strong>Single closed loop (default):</strong> Links everyone into one cycle (<code>A → B → C → A</code>), which automatically avoids 2-person swaps (<code>A ↔ B</code>).</li>
+          <li><strong>Exclusions &amp; constraints:</strong> When exclusions are added, a randomized backtracking solver (with Warnsdorff / MRV heuristics) finds a valid draw or explains if the rules are impossible.</li>
+          <li><strong>Self-verification:</strong> Every result is checked to confirm one-to-one mapping, zero self-matches, no violated exclusions, and loop integrity before displaying.</li>
+        </ol>
+      </div>
+    </details>
+  </main>
+
+  <footer class="site-footer container">
+    <p>Everything stays local in your browser. Zero tracking, zero accounts.</p>
+  </footer>
+
+  <!-- Private Reveal Dialog -->
+  <dialog id="revealDialog" class="modal" closedby="any" aria-labelledby="revealDialogTitle">
+    <div class="modal-body">
+      <div class="modal-head">
+        <h1 id="revealDialogTitle" class="modal-title">Your turn</h1>
+        <form method="dialog">
+          <button type="submit" class="icon-close" aria-label="Close">×</button>
+        </form>
+      </div>
+
+      <div id="revealStepConfirm" class="reveal-stage">
+        <p>Hand the screen to <strong id="confirmGiverName"></strong>.</p>
+        <p class="help-text">When you’re ready and nobody else is peeking, reveal your match.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary btn-lg" id="confirmRevealBtn" autofocus>
+            Reveal my Christmas Friend
+          </button>
+          <form method="dialog">
+            <button type="submit" class="btn btn-quiet">Cancel</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="revealStepResult" class="reveal-stage" hidden>
+        <p class="eyebrow"><span id="resultGiverName"></span>, your Christmas Friend is</p>
+        <p class="match-name" id="resultReceiverName"></p>
+        <p class="help-text" id="resultEventNote" hidden></p>
+        <div class="modal-actions">
+          <span class="copy">
+            <button type="button" class="btn btn-secondary" command="--copy" commandfor="singleCopySource">
+              Copy my match
+            </button>
+            <span class="tip" role="status"></span>
+          </span>
+          <form method="dialog">
+            <button type="submit" class="btn btn-primary" id="hideAndCloseBtn">Hide &amp; close</button>
+          </form>
+        </div>
+        <span id="singleCopySource" class="sr-only"></span>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Organizer Confirmation Dialog -->
+  <dialog id="organizerDialog" class="modal" closedby="any" aria-labelledby="organizerDialogTitle">
+    <div class="modal-body">
+      <h1 id="organizerDialogTitle" class="modal-title">Reveal all pairings?</h1>
+      <p class="help-text">If you are participating yourself, viewing the full list will spoil the surprise.</p>
+      <form method="dialog" class="modal-actions">
+        <button value="cancel" class="btn btn-secondary" autofocus>Keep hidden</button>
+        <button value="show" class="btn btn-primary">Show all pairings</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="./christmas-friend.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
