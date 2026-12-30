@@ -1,11 +1,6 @@
-(function (root, factory) {
-  if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
-  } else {
-    root.ChristmasFriend = factory();
-  }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  'use strict';
+/**
+ * Pure Christmas Friend (Secret Santa) matching and verification module.
+ */
 
   /**
    * Returns a uniformly distributed random integer in [0, max).
@@ -569,11 +564,10 @@
     throw new Error(`No valid random Christmas Friend left for ${participants[giverIdx]} under the current rules.`);
   }
 
-  return {
-    shuffle,
-    normalizeParticipants,
-    generateAssignments,
-    verifyAssignments,
-    pickRandomFriend
-  };
-});
+export {
+  shuffle,
+  normalizeParticipants,
+  generateAssignments,
+  verifyAssignments,
+  pickRandomFriend
+};

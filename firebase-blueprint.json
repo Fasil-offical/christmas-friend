@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "UserPublic": {
+      "title": "Public User Profile",
+      "description": "Owner/admin-readable PII-free user profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "displayName": { "type": "string", "description": "User display name", "maxLength": 80 },
+        "photoURL": { "type": "string", "description": "HTTPS profile photo URL", "maxLength": 2048 },
+        "updatedAt": { "type": "string", "description": "Server timestamp of last update" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "Private User Profile",
+      "description": "Owner/admin-only profile metadata including email and role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "email": { "type": "string", "description": "User email address", "maxLength": 320 },
+        "role": { "type": "string", "description": "Access role ('user' or 'admin')", "pattern": "^(user|admin)$" },
+        "lastLoginAt": { "type": "string", "description": "Server timestamp of most recent sign-in" },
+        "updatedAt": { "type": "string", "description": "Server timestamp of last profile update" }
+      },
+      "required": ["uid", "email", "role", "lastLoginAt", "updatedAt"]
+    },
+    "ChristmasEvent": {
+      "title": "Christmas Friend Event",
+      "description": "Event configuration including login window, spin unlock date/time, and gift meeting schedule (no owner email stored on shared doc).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "Event display title", "maxLength": 100 },
+        "ownerId": { "type": "string", "description": "Admin UID who owns the event", "maxLength": 128 },
+        "loginWindowStart": { "type": "string", "description": "Optional timestamp when participants can join/login" },
+        "loginWindowEnd": { "type": "string", "description": "Optional timestamp deadline for joining" },
+        "spinAt": { "type": "string", "description": "Optional timestamp when random Christmas Friend reveal unlocks" },
+        "giftAt": { "type": "string", "description": "Optional timestamp of the gift exchange meeting" },
+        "venue": { "type": "string", "description": "Meeting location or video call link", "maxLength": 200 },
+        "budget": { "type": "string", "description": "Suggested gift budget", "maxLength": 60 },
+        "note": { "type": "string", "description": "Dress code or exchange note", "maxLength": 500 },
+        "singleCycle": { "type": "boolean", "description": "Whether draw connects everyone in one loop" },
+        "noMutualPairs": { "type": "boolean", "description": "Whether mutual A<->B pairs are forbidden" },
+        "drawLocked": { "type": "boolean", "description": "True after admin completes the draw" },
+        "drawCompletedAt": { "type": "string", "description": "Optional timestamp when draw completed" },
+        "updatedAt": { "type": "string", "description": "Last update server timestamp" }
+      },
+      "required": ["title", "ownerId", "singleCycle", "noMutualPairs", "drawLocked", "updatedAt"]
+    },
+    "Participant": {
+      "title": "Event Participant (Public)",
+      "description": "PII-free participant card visible to signed-in group members.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Participant Firebase Auth UID", "maxLength": 128 },
+        "displayName": { "type": "string", "description": "Display name", "maxLength": 80 },
+        "photoURL": { "type": "string", "description": "Optional HTTPS photo URL", "maxLength": 2048 },
+        "wishlist": { "type": "string", "description": "Gift wishlist hint", "maxLength": 300 },
+        "hasRevealed": { "type": "boolean", "description": "Whether participant has revealed their match" },
+        "joinedAt": { "type": "string", "description": "Join server timestamp" },
+        "updatedAt": { "type": "string", "description": "Update server timestamp" }
+      },
+      "required": ["uid", "displayName", "wishlist", "hasRevealed", "joinedAt", "updatedAt"]
+    },
+    "ParticipantPrivate": {
+      "title": "Event Participant Private Contact",
+      "description": "Email and optional phone accessible only to the participant and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Participant Firebase Auth UID", "maxLength": 128 },
+        "email": { "type": "string", "description": "Participant email", "maxLength": 320 },
+        "phone": { "type": "string", "description": "Optional contact phone number", "maxLength": 40 },
+        "updatedAt": { "type": "string", "description": "Update server timestamp" }
+      },
+      "required": ["uid", "email", "phone", "updatedAt"]
+    },
+    "ExclusionRule": {
+      "title": "Pairing Exclusion Rule",
+      "description": "Admin-only rule forbidding one participant from drawing another.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "description": "Giver UID", "maxLength": 128 },
+        "toUid": { "type": "string", "description": "Forbidden receiver UID", "maxLength": 128 },
+        "mutual": { "type": "boolean", "description": "If true, applies in both directions" },
+        "createdAt": { "type": "string", "description": "Creation server timestamp" }
+      },
+      "required": ["fromUid", "toUid", "mutual", "createdAt"]
+    },
+    "Assignment": {
+      "title": "Christmas Friend Assignment",
+      "description": "Secret match document readable only by its giver (after drawLocked and spinAt) and admin.",
+      "type": "object",
+      "properties": {
+        "giverUid": { "type": "string", "description": "Giver Firebase Auth UID", "maxLength": 128 },
+        "receiverUid": { "type": "string", "description": "Assigned receiver UID", "maxLength": 128 },
+        "receiverName": { "type": "string", "description": "Assigned receiver display name", "maxLength": 80 },
+        "receiverWishlist": { "type": "string", "description": "Assigned receiver wishlist hint", "maxLength": 300 },
+        "assignedAt": { "type": "string", "description": "Server timestamp when draw ran" },
+        "revealedAt": { "type": "string", "description": "Optional write-once server timestamp when giver revealed match" }
+      },
+      "required": ["giverUid", "receiverUid", "receiverName", "receiverWishlist", "assignedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserPublic",
+      "description": "Owner/admin-readable PII-free user profiles"
+    },
+    "/users_private/{userId}": {
+      "schema": "UserPrivate",
+      "description": "Owner/admin-only user emails, roles, and login timestamps"
+    },
+    "/events/{eventId}": {
+      "schema": "ChristmasEvent",
+      "description": "Shared Christmas Friend event config with admin-controlled login window, spinAt, and giftAt (get: signed-in, list: admin)"
+    },
+    "/events/{eventId}/participants/{uid}": {
+      "schema": "Participant",
+      "description": "PII-free joined participants and wishlists"
+    },
+    "/events/{eventId}/participants_private/{uid}": {
+      "schema": "ParticipantPrivate",
+      "description": "Owner/admin-only participant email and optional phone"
+    },
+    "/events/{eventId}/exclusions/{exclusionId}": {
+      "schema": "ExclusionRule",
+      "description": "Admin-only pairing exclusion rules"
+    },
+    "/events/{eventId}/assignments/{giverUid}": {
+      "schema": "Assignment",
+      "description": "Private Secret Santa match unlocked for giverUid when drawLocked and event.spinAt passed"
+    }
+  }
+}

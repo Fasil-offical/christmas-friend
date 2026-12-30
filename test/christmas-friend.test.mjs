@@ -1,9 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const CF = require('../christmas-friend.js');
+import * as CF from '../christmas-friend.js';
 
 function makeSeededRng(seed) {
   let state = seed >>> 0;

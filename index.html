@@ -12,9 +12,8 @@
       }
     } catch {}
   </script>
-  <title>Christmas Friend — Gift Exchange &amp; Secret Santa</title>
-  <meta name="description" content="A festive, cloud-ready Christmas Friend (Secret Santa) app with animations, local accounts, wishlist hints, random live spinner, and gift meeting schedule." />
-  <link rel="stylesheet" href="./styles.css" />
+  <title>Christmas Friend — Gift Exchange &amp; Spin Schedule</title>
+  <meta name="description" content="Sign in with Google to join the Christmas Friend gift exchange, add your wishlist, spin when unlocked, and track the gift meeting date and time." />
 </head>
 <body>
   <canvas id="snowCanvas" class="fx-canvas" aria-hidden="true"></canvas>
@@ -31,476 +30,379 @@
         </span>
         <div>
           <h1>Christmas Friend</h1>
-          <p class="subtitle">Fair draws, wishlists &amp; gift meeting plans.</p>
+          <p class="subtitle">Live Secret Santa, wishlists &amp; gift meeting schedule.</p>
         </div>
       </div>
 
       <div class="header-controls">
-        <button type="button" class="btn btn-quiet btn-icon" id="settingsBtn" aria-label="Appearance and animation settings" title="Settings">
+        <button type="button" class="btn btn-quiet btn-icon" id="settingsBtn" aria-label="Theme and animation settings" title="Settings">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
         </button>
 
-        <button type="button" class="btn btn-secondary account-btn" id="accountBtn">
-          <span class="avatar-dot" id="accountAvatar" hidden></span>
-          <span id="accountBtnLabel">Sign in</span>
+        <button type="button" class="btn btn-secondary account-btn" id="headerAuthBtn" hidden>
+          <span class="avatar-dot" id="headerAvatar"></span>
+          <span id="headerUserLabel">Account</span>
         </button>
       </div>
     </div>
 
-    <div class="container">
-      <nav class="mode-tabs" aria-label="Workspace views">
-        <button type="button" class="mode-tab is-active" data-view="setup" id="tabSetup">Setup &amp; Meeting</button>
-        <button type="button" class="mode-tab" data-view="spinner" id="tabSpinner">Random Pick</button>
-        <button type="button" class="mode-tab" data-view="reveal" id="tabReveal" hidden>Pass &amp; Reveal</button>
-        <button type="button" class="mode-tab" data-view="saved" id="tabSaved">Saved Events <span class="tab-badge" id="savedCountBadge" hidden>0</span></button>
+    <div class="container" id="tabsWrap" hidden>
+      <nav class="mode-tabs" aria-label="App views">
+        <button type="button" class="mode-tab is-active" data-view="home" id="tabHome">Event &amp; Spin</button>
+        <button type="button" class="mode-tab" data-view="group" id="tabGroup">Participants <span class="tab-badge" id="groupCountBadge">0</span></button>
+        <button type="button" class="mode-tab" data-view="admin" id="tabAdmin" hidden>Admin Controls</button>
       </nav>
     </div>
   </header>
 
   <main class="container main-stack">
-    <!-- Local-mode notice strip -->
-    <div class="cloud-banner">
-      <span class="cloud-dot" aria-hidden="true"></span>
-      <span id="cloudStatusText">Local mode — accounts, drawings, and meeting plans stay in this browser. Cloud sync can be connected later.</span>
-      <button type="button" class="link-btn" id="saveCurrentQuickBtn" hidden>Save event</button>
-    </div>
+    <!-- Global Error Banner -->
+    <div id="globalError" class="feedback error" role="alert" hidden></div>
 
-    <!-- Live Meeting Countdown (shown when date/time is set) -->
-    <section id="countdownStrip" class="countdown-banner" aria-label="Gift meeting countdown" hidden>
-      <div class="countdown-info">
-        <span class="eyebrow-tag">Gift Meeting</span>
-        <strong id="countdownTitle">Christmas Friend Exchange</strong>
-        <p id="countdownMeta" class="countdown-meta"></p>
+    <!-- Loading Screen -->
+    <section id="loadingView" class="panel center-panel">
+      <div class="gift-bounce" aria-hidden="true">🎁</div>
+      <p class="help-text">Connecting to Christmas Friend…</p>
+    </section>
+
+    <!-- Signed-out Landing Screen -->
+    <section id="authGateView" class="panel auth-hero view-enter" hidden>
+      <div class="envelope-visual hero-env" aria-hidden="true">
+        <div class="envelope-flap"></div>
+        <div class="wax-seal">✶</div>
       </div>
-      <div class="countdown-right">
-        <div id="countdownClock" class="countdown-clock" aria-live="off"></div>
-        <button type="button" class="btn btn-quiet btn-sm" id="heroIcsBtn">Add to calendar (.ics)</button>
+      <h2 class="hero-title">Join the Christmas Friend circle</h2>
+      <p class="hero-sub">
+        Sign in with Google to enter your wishlist, watch the countdown to spin day,
+        privately reveal your Christmas Friend, and save the gift meeting date to your calendar.
+      </p>
+
+      <div class="hero-features">
+        <div class="feat-pill">🔒 Private encrypted matches</div>
+        <div class="feat-pill">🎡 Scheduled spin unlock</div>
+        <div class="feat-pill">📅 Gift meeting countdown</div>
+      </div>
+
+      <button type="button" class="btn btn-primary btn-lg google-btn" id="signInGoogleBtn">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="currentColor" d="M21.35 11.1h-9.18v2.73h5.51c-.24 1.27-.96 2.34-2.04 3.06v2.54h3.3c1.93-1.78 3.04-4.4 3.04-7.5 0-.28-.02-.56-.07-.83z"/>
+          <path fill="currentColor" opacity=".82" d="M12.17 22c2.76 0 5.07-.91 6.76-2.47l-3.3-2.54c-.91.61-2.08.97-3.46.97-2.66 0-4.91-1.8-5.72-4.21H3.04v2.62A10.17 10.17 0 0 0 12.17 22z"/>
+          <path fill="currentColor" opacity=".7" d="M6.45 13.75a6.1 6.1 0 0 1 0-3.9V7.23H3.04a10.17 10.17 0 0 0 0 9.14l3.41-2.62z"/>
+          <path fill="currentColor" opacity=".9" d="M12.17 6.04c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.24 2.99 14.93 2 12.17 2A10.17 10.17 0 0 0 3.04 7.23l3.41 2.62c.81-2.41 3.06-3.81 5.72-3.81z"/>
+        </svg>
+        Sign in with Google
+      </button>
+
+      <div id="authFallbackBox" class="auth-fallback" hidden>
+        <p class="help-text" id="authFallbackMsg"></p>
+        <a id="openStandaloneLink" class="btn btn-secondary btn-sm" href="#" target="_blank" rel="noopener noreferrer">
+          Open in Browser to Sign In
+        </a>
       </div>
     </section>
 
-    <!-- 1. SETUP VIEW -->
-    <section id="setupView" class="panel view-enter" aria-labelledby="setupHeading">
+    <!-- 1. HOME / EVENT & SPIN VIEW -->
+    <section id="homeView" class="view-enter stack-gap" hidden>
+      <!-- Waiting for admin to initialize event -->
+      <div id="noEventNotice" class="panel center-panel" hidden>
+        <h2>Event not opened yet</h2>
+        <p class="help-text" id="noEventMsg">The admin hasn’t published the Christmas Friend schedule yet. Check back soon!</p>
+        <button type="button" class="btn btn-primary" id="adminCreateEventBtn" hidden>Initialize event &amp; schedule</button>
+      </div>
+
+      <!-- Event Hero Banner -->
+      <div id="eventHeroCard" class="panel hero-event" hidden>
+        <div class="hero-event-top">
+          <div>
+            <span class="eyebrow-tag" id="eventRoleTag">Christmas Friend Event</span>
+            <h2 id="eventTitleHeading" class="event-big-title">Christmas Friend 2026</h2>
+            <p id="eventMetaLine" class="help-text"></p>
+          </div>
+          <button type="button" class="btn btn-quiet btn-sm" id="downloadIcsBtn" hidden>Add to calendar (.ics)</button>
+        </div>
+
+        <p id="eventNoteBox" class="event-note" hidden></p>
+
+        <!-- 3-step Schedule Timeline -->
+        <div class="timeline-grid">
+          <div class="timeline-card" id="cardLoginWindow">
+            <span class="tl-label">1. Login / Join Window</span>
+            <strong class="tl-value" id="tlLoginDate">Open</strong>
+            <span class="tl-status" id="tlLoginStatus">Join anytime</span>
+          </div>
+          <div class="timeline-card" id="cardSpinWindow">
+            <span class="tl-label">2. Spin &amp; Reveal Date</span>
+            <strong class="tl-value" id="tlSpinDate">To be announced</strong>
+            <span class="tl-status" id="tlSpinStatus">Waiting for admin</span>
+          </div>
+          <div class="timeline-card" id="cardGiftWindow">
+            <span class="tl-label">3. Gift Meeting Date</span>
+            <strong class="tl-value" id="tlGiftDate">To be announced</strong>
+            <span class="tl-status" id="tlGiftStatus">Check back soon</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Join / Wishlist Card -->
+      <section id="joinCard" class="panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2 id="joinHeading">Join the draw</h2>
+            <p class="help-text" id="joinSub">Save your name and gift wishlist hint so your Christmas Friend knows what to bring.</p>
+          </div>
+          <span class="progress-pill" id="joinBadge">Not joined</span>
+        </div>
+
+        <form id="joinForm" class="stack-form">
+          <div class="form-grid-3">
+            <label class="field">
+              <span>Display name *</span>
+              <input id="joinName" type="text" maxlength="80" required placeholder="Your name" />
+            </label>
+            <label class="field">
+              <span>Phone <small class="opt">(private to admin)</small></span>
+              <input id="joinPhone" type="text" maxlength="40" placeholder="Optional contact" />
+            </label>
+            <label class="field">
+              <span>Gift wishlist hint</span>
+              <input id="joinWishlist" type="text" maxlength="300" placeholder="e.g. Coffee mug, book, plant" />
+            </label>
+          </div>
+          <p id="joinError" class="feedback error" role="alert" hidden></p>
+          <div class="form-row-end">
+            <button type="button" class="btn btn-quiet danger-link" id="leaveEventBtn" hidden>Leave draw</button>
+            <button type="submit" class="btn btn-primary" id="joinSubmitBtn">Join Christmas Friend</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Spin & Reveal Card -->
+      <section id="spinRevealCard" class="panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Your Christmas Friend</h2>
+            <p class="help-text">Matches stay locked by Firestore security rules until the admin’s Spin Date &amp; Time.</p>
+          </div>
+          <span class="progress-pill" id="spinUnlockBadge">Locked</span>
+        </div>
+
+        <div class="reel-stage" id="reelStage" aria-live="polite">
+          <div class="envelope-visual" id="spinEnvelope" aria-hidden="true">
+            <div class="envelope-flap"></div>
+            <div class="wax-seal">✶</div>
+          </div>
+          <span class="reel-label" id="reelLabel">Waiting for spin unlock</span>
+          <div class="reel-window" id="reelWindow" hidden>
+            <div class="reel-name" id="reelName">?</div>
+          </div>
+          <p class="reel-wish" id="reelWish" hidden></p>
+          <p class="help-text" id="reelCountdownNote"></p>
+          <div class="reel-actions">
+            <button type="button" class="btn btn-primary btn-lg" id="spinRevealBtn" hidden>Spin &amp; reveal my match</button>
+            <span class="copy" id="copySlipWrap" hidden>
+              <button type="button" class="btn btn-secondary" command="--copy" commandfor="slipCopySource">Copy my slip</button>
+              <span class="tip" role="status"></span>
+            </span>
+          </div>
+          <span id="slipCopySource" class="sr-only"></span>
+        </div>
+        <p id="spinError" class="feedback error" role="alert" hidden></p>
+      </section>
+    </section>
+
+    <!-- 2. PARTICIPANTS VIEW -->
+    <section id="groupView" class="panel view-enter" hidden>
       <div class="section-head">
         <div>
-          <h2 id="setupHeading">1. Participants</h2>
-          <p class="help-text">Add friends with optional email/phone notes and gift wishlist hints.</p>
+          <h2>Joined participants</h2>
+          <p class="help-text">Names and wishlists of everyone participating. Private emails/phones are only visible to the admin.</p>
         </div>
-        <button type="button" class="link-btn" id="toggleBulkBtn" aria-expanded="false" aria-controls="bulkArea">
-          Paste a list
-        </button>
+        <span class="progress-pill" id="participantsCountPill">0 joined</span>
       </div>
+      <ul id="participantsGrid" class="participant-cards"></ul>
+      <p id="participantsEmpty" class="help-text" hidden>No participants have joined yet.</p>
+    </section>
 
-      <form id="addParticipantForm" class="participant-form" novalidate>
-        <div class="form-grid-3">
-          <label class="field">
-            <span>Name *</span>
-            <input id="participantInput" type="text" placeholder="e.g. Asha" autocomplete="off" maxlength="60" />
-          </label>
-          <label class="field">
-            <span>Email or phone <small class="opt">(optional)</small></span>
-            <input id="participantContact" type="text" placeholder="asha@example.com" autocomplete="off" maxlength="80" />
-          </label>
-          <label class="field">
-            <span>Wishlist hint <small class="opt">(optional)</small></span>
-            <input id="participantWishlist" type="text" placeholder="Coffee mug, fiction book" autocomplete="off" maxlength="100" />
-          </label>
+    <!-- 3. ADMIN CONTROLS VIEW -->
+    <section id="adminView" class="view-enter stack-gap" hidden>
+      <!-- Schedule Settings -->
+      <section class="panel">
+        <div class="section-head">
+          <div>
+            <h2>Admin Schedule &amp; Event Settings</h2>
+            <p class="help-text">Only you (<strong>fasildeathshot@gmail.com</strong>) can edit dates, run the draw, or view all matches.</p>
+          </div>
+          <span class="progress-pill">Admin</span>
         </div>
-        <div class="form-row-end">
-          <button type="submit" class="btn btn-primary">Add participant</button>
+
+        <form id="adminEventForm" class="stack-form">
+          <div class="meta-grid">
+            <label class="field span-2">
+              <span>Event title *</span>
+              <input id="adminTitle" type="text" maxlength="100" required placeholder="Christmas Friend 2026" />
+            </label>
+            <label class="field">
+              <span>Login / join opens</span>
+              <input id="adminLoginStart" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span>Login / join closes</span>
+              <input id="adminLoginEnd" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span>Spin &amp; reveal date/time</span>
+              <input id="adminSpinAt" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span>Gift meeting date/time</span>
+              <input id="adminGiftAt" type="datetime-local" />
+            </label>
+            <label class="field">
+              <span>Gift budget</span>
+              <input id="adminBudget" type="text" maxlength="60" placeholder="e.g. ₹500" />
+            </label>
+            <label class="field">
+              <span>Venue or meeting link</span>
+              <input id="adminVenue" type="text" maxlength="200" placeholder="e.g. Main Hall / Google Meet" />
+            </label>
+            <label class="field span-2">
+              <span>Instructions / dress code</span>
+              <textarea id="adminNote" rows="2" maxlength="500" placeholder="Wrap gifts without name tags, wear red or green…"></textarea>
+            </label>
+          </div>
+
+          <div class="rules-grid">
+            <label class="toggle-row">
+              <input type="checkbox" id="adminSingleCycle" checked />
+              <span>
+                <strong>Single closed loop (A → B → C → A)</strong>
+                <small>Connects everyone in one circle and prevents mutual swaps automatically.</small>
+              </span>
+            </label>
+            <label class="toggle-row" id="adminMutualWrap">
+              <input type="checkbox" id="adminNoMutual" checked />
+              <span>
+                <strong>Prevent mutual pairs (A ↔ B)</strong>
+                <small>Requires at least 3 participants.</small>
+              </span>
+            </label>
+          </div>
+
+          <p id="adminSaveError" class="feedback error" role="alert" hidden></p>
+          <div class="form-row-end">
+            <button type="submit" class="btn btn-primary" id="adminSaveScheduleBtn">Save schedule &amp; settings</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Exclusions & Draw -->
+      <section class="panel">
+        <div class="section-head">
+          <div>
+            <h2>Exclusions &amp; Draw</h2>
+            <p class="help-text">Add private exclusion rules, then run the fair draw. Matches stay hidden from participants until your Spin Date.</p>
+          </div>
+          <span class="progress-pill" id="drawStatusPill">Not drawn</span>
         </div>
-      </form>
-
-      <div id="bulkArea" class="bulk-area" hidden>
-        <label for="bulkInput" class="field-label">One person per line — formats supported: <code>Name</code> or <code>Name | Wishlist | Contact</code></label>
-        <textarea id="bulkInput" rows="4" placeholder="Asha | Ceramic mug&#10;Ben | Scented candle | ben@example.com&#10;Diya | Desk plant&#10;Joel"></textarea>
-        <div class="bulk-actions">
-          <button type="button" class="btn btn-secondary" id="importBulkBtn">Add all</button>
-          <button type="button" class="btn btn-quiet" id="cancelBulkBtn">Cancel</button>
-        </div>
-      </div>
-
-      <p id="setupError" class="feedback error" role="alert" hidden></p>
-
-      <div class="list-toolbar">
-        <span id="participantCount" class="muted">0 participants</span>
-        <div class="list-actions">
-          <input id="participantSearch" type="search" class="search-inline" placeholder="Search friends..." aria-label="Search participants" hidden />
-          <button type="button" class="link-btn" id="shuffleListBtn" hidden>Shuffle order</button>
-          <button type="button" class="link-btn" id="loadSampleBtn">Load example</button>
-          <button type="button" class="link-btn danger-link" id="clearAllBtn" hidden>Clear all</button>
-        </div>
-      </div>
-
-      <ul id="participantList" class="participant-cards" aria-label="Added participants"></ul>
-
-      <hr class="divider" />
-
-      <!-- 2. Gift Meeting Date & Time -->
-      <div class="section-head">
-        <div>
-          <h2>2. Gift meeting date &amp; time</h2>
-          <p class="help-text">Schedule when everyone meets to exchange gifts. Included on revealed slips and calendar invites.</p>
-        </div>
-      </div>
-
-      <div class="meta-grid">
-        <label class="field">
-          <span>Event name</span>
-          <input type="text" id="eventTitle" placeholder="Christmas Friend 2026" maxlength="80" />
-        </label>
-        <label class="field">
-          <span>Gift budget</span>
-          <input type="text" id="eventBudget" placeholder="e.g. ₹500" maxlength="40" />
-        </label>
-        <label class="field">
-          <span>Meeting date</span>
-          <input type="date" id="eventDate" />
-        </label>
-        <label class="field">
-          <span>Meeting time</span>
-          <input type="time" id="eventTime" />
-        </label>
-        <label class="field span-2">
-          <span>Venue or online meeting link</span>
-          <input type="text" id="eventVenue" placeholder="e.g. Main Hall / Google Meet link" maxlength="140" />
-        </label>
-        <label class="field span-2">
-          <span>Dress code or note <small class="opt">(optional)</small></span>
-          <input type="text" id="eventNote" placeholder="e.g. Wear red or green, wrap gifts without name tags" maxlength="160" />
-        </label>
-      </div>
-
-      <div class="meeting-actions" id="setupIcsRow" hidden>
-        <button type="button" class="btn btn-quiet btn-sm" id="setupIcsBtn">Download .ics calendar invite</button>
-      </div>
-
-      <hr class="divider" />
-
-      <!-- 3. Rules -->
-      <div class="section-head">
-        <h2>3. Draw rules</h2>
-      </div>
-
-      <div class="rules-grid">
-        <label class="toggle-row">
-          <input type="checkbox" id="singleCycleToggle" checked />
-          <span>
-            <strong>Single closed loop</strong>
-            <small>Everyone connects in one big circle (A → B → C → A). Automatically prevents mutual pairs.</small>
-          </span>
-        </label>
-
-        <label class="toggle-row" id="mutualRuleRow">
-          <input type="checkbox" id="noMutualToggle" checked />
-          <span>
-            <strong>Prevent mutual pairs (A ↔ B)</strong>
-            <small>Two people will never draw each other simultaneously (requires 3+ people).</small>
-          </span>
-        </label>
-      </div>
-
-      <details class="optional-block" id="exclusionsDetails">
-        <summary>Optional: Exclusion rules <span id="exclusionCount" class="count-tag" hidden>0</span></summary>
-        <p class="help-text">Prevent specific pairings—for example, partners, roommates, or last year’s match.</p>
 
         <div class="exclusion-form">
-          <label class="sr-only" for="excludeFrom">Giver</label>
-          <select id="excludeFrom"></select>
-          <span class="arrow-label" aria-hidden="true">cannot draw</span>
-          <label class="sr-only" for="excludeTo">Receiver</label>
-          <select id="excludeTo"></select>
+          <select id="exFrom" aria-label="Giver"></select>
+          <span class="arrow-label">cannot draw</span>
+          <select id="exTo" aria-label="Receiver"></select>
           <label class="inline-check">
-            <input type="checkbox" id="excludeMutual" checked />
+            <input type="checkbox" id="exMutual" checked />
             Both ways
           </label>
-          <button type="button" class="btn btn-secondary" id="addExclusionBtn">Add rule</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="addExBtn">Add rule</button>
         </div>
-        <p id="exclusionError" class="feedback error" role="alert" hidden></p>
-        <ul id="exclusionList" class="rule-list" aria-label="Exclusion rules"></ul>
-      </details>
+        <ul id="exList" class="rule-list"></ul>
 
-      <div class="draw-bar">
-        <button type="button" class="btn btn-primary btn-lg" id="drawBtn">
-          <span aria-hidden="true">✦</span> Draw all Christmas Friends
-        </button>
-        <button type="button" class="btn btn-secondary btn-lg" id="goSpinnerBtn">
-          Spin one by one
-        </button>
-      </div>
-    </section>
+        <hr class="divider" />
 
-    <!-- 2. QUICK RANDOM PICK / SPINNER VIEW -->
-    <section id="spinnerView" class="panel view-enter" aria-labelledby="spinnerHeading" hidden>
-      <div class="section-head">
-        <div>
-          <h2 id="spinnerHeading">Random Christmas Friend picker</h2>
-          <p class="help-text">Pick one person at a time during a live meetup or call. Guarantees nobody gets stuck at the end.</p>
+        <div class="draw-bar">
+          <button type="button" class="btn btn-primary btn-lg" id="adminRunDrawBtn">✦ Run Christmas Friend Draw</button>
+          <button type="button" class="btn btn-quiet danger-link" id="adminResetDrawBtn" hidden>Reset draw</button>
         </div>
-        <span class="progress-pill" id="spinnerProgress">0 / 0 picked</span>
-      </div>
+        <p id="adminDrawError" class="feedback error" role="alert" hidden></p>
+      </section>
 
-      <div class="spinner-controls">
-        <label class="field field-grow">
-          <span>Who is drawing right now?</span>
-          <select id="spinnerGiverSelect"></select>
-        </label>
-        <button type="button" class="btn btn-primary btn-lg" id="spinBtn">Spin random friend</button>
-      </div>
-
-      <p id="spinnerError" class="feedback error" role="alert" hidden></p>
-
-      <div class="reel-stage" id="reelStage" aria-live="polite">
-        <span class="reel-label" id="reelLabel">Ready to spin</span>
-        <div class="reel-window">
-          <div class="reel-name" id="reelName">?</div>
-        </div>
-        <p class="reel-wish" id="reelWish" hidden></p>
-        <div class="reel-actions" id="reelActions" hidden>
-          <span class="copy">
-            <button type="button" class="btn btn-secondary btn-sm" command="--copy" commandfor="spinnerCopySource">Copy slip</button>
-            <span class="tip" role="status"></span>
-          </span>
-          <button type="button" class="btn btn-quiet btn-sm" id="hideReelResultBtn">Hide before next turn</button>
-        </div>
-        <span id="spinnerCopySource" class="sr-only"></span>
-      </div>
-
-      <div class="spinner-footer">
-        <div class="spinner-badges" id="spinnerDrawnList"></div>
-        <div class="spinner-footer-btns">
-          <button type="button" class="btn btn-quiet btn-sm" id="undoSpinBtn" hidden>Undo last</button>
-          <button type="button" class="btn btn-quiet btn-sm" id="resetSpinnerBtn" hidden>Reset live picks</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="openAllFromSpinnerBtn" hidden>View all pairs</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. PASS & REVEAL VIEW -->
-    <section id="revealView" class="panel view-enter" aria-labelledby="revealHeading" hidden>
-      <div class="section-head">
-        <div>
-          <h2 id="revealHeading">Pass &amp; reveal</h2>
-          <p class="help-text">Hand the device to each friend—tapping their gift card opens a sealed envelope.</p>
-        </div>
-        <span class="progress-pill" id="revealProgress">0 / 0 revealed</span>
-      </div>
-
-      <div id="eventSummary" class="event-banner" hidden></div>
-
-      <div id="revealGrid" class="reveal-grid"></div>
-
-      <div class="reveal-quick-bar">
-        <button type="button" class="btn btn-secondary btn-sm" id="redrawBtn">Draw again</button>
-        <button type="button" class="btn btn-quiet btn-sm" id="saveEventBtn">Save to account</button>
-      </div>
-
-      <hr class="divider" />
-
-      <div class="organizer-bar">
-        <div>
-          <h3>Organizer tools</h3>
-          <p class="help-text">Unlock the full pairing table, copy slips, or download CSV / JSON / calendar invite.</p>
-        </div>
-        <div class="organizer-actions">
-          <button type="button" class="btn btn-secondary" id="organizerToggleBtn">View all pairings</button>
-          <button type="button" class="btn btn-quiet" id="resetRevealsBtn">Reset reveal status</button>
-        </div>
-      </div>
-
-      <div id="organizerPanel" class="organizer-panel" hidden>
-        <div class="toolbar">
-          <span class="copy">
-            <button type="button" class="btn btn-secondary btn-sm" command="--copy" commandfor="copySummarySource">
-              Copy all slips
-            </button>
-            <span class="tip" role="status"></span>
-          </span>
-          <button type="button" class="btn btn-quiet btn-sm" id="downloadCsvBtn">CSV</button>
-          <button type="button" class="btn btn-quiet btn-sm" id="downloadJsonBtn">JSON</button>
-          <button type="button" class="btn btn-quiet btn-sm" id="downloadIcsBtn">Calendar (.ics)</button>
+      <!-- Admin Private Directory & Assignments -->
+      <section class="panel">
+        <div class="section-head">
+          <div>
+            <h2>Admin Overview</h2>
+            <p class="help-text">Private participant contact details and current assignments (visible only to you).</p>
+          </div>
+          <div class="toolbar-inline">
+            <button type="button" class="btn btn-secondary btn-sm" id="adminTogglePairsBtn">Show pairings</button>
+            <button type="button" class="btn btn-quiet btn-sm" id="adminCsvBtn" hidden>Export CSV</button>
+          </div>
         </div>
 
-        <pre id="copySummarySource" class="sr-only"></pre>
+        <div class="table-wrap" id="adminPairsWrap" hidden>
+          <table class="pair-table">
+            <thead>
+              <tr>
+                <th>Giver</th>
+                <th>Christmas Friend</th>
+                <th>Wishlist</th>
+                <th>Revealed</th>
+              </tr>
+            </thead>
+            <tbody id="adminPairsBody"></tbody>
+          </table>
+        </div>
 
+        <h3 class="sub-heading">Registered Contacts</h3>
         <div class="table-wrap">
           <table class="pair-table">
             <thead>
               <tr>
-                <th scope="col">Giver</th>
-                <th scope="col">Christmas Friend</th>
-                <th scope="col">Wishlist hint</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Wishlist</th>
+                <th>Action</th>
               </tr>
             </thead>
-            <tbody id="organizerTableBody"></tbody>
+            <tbody id="adminContactsBody"></tbody>
           </table>
         </div>
-      </div>
+      </section>
     </section>
-
-    <!-- 4. SAVED EVENTS VIEW -->
-    <section id="savedView" class="panel view-enter" aria-labelledby="savedHeading" hidden>
-      <div class="section-head">
-        <div>
-          <h2 id="savedHeading">Saved events</h2>
-          <p class="help-text">Keep multiple friend groups, family exchanges, or office teams organized in your local account.</p>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm" id="newEventFromSavedBtn">New event</button>
-      </div>
-
-      <div id="savedSignedOutBox" class="empty-state">
-        <p class="empty-title">Sign in locally to save &amp; switch events</p>
-        <p class="help-text">Accounts are stored on this device for now—ready to connect to Cloud / Firebase Auth later.</p>
-        <button type="button" class="btn btn-primary" id="promptSignInBtn">Sign in or create account</button>
-      </div>
-
-      <div id="savedListWrap" hidden>
-        <p id="savedEmptyMsg" class="help-text" hidden>No saved events yet. Set up your participants and click “Save to account” after drawing.</p>
-        <ul id="savedEventsList" class="saved-grid"></ul>
-      </div>
-    </section>
-
-    <!-- Logic explainer -->
-    <details class="panel logic-card">
-      <summary>How the Christmas Friend logic works</summary>
-      <div class="logic-body">
-        <p>
-          Every draw produces a valid random <strong>derangement</strong>: each friend gives once,
-          receives once, and never draws themselves.
-        </p>
-        <ol>
-          <li><strong>Fair randomness:</strong> Uses <code>crypto.getRandomValues</code> with Fisher–Yates shuffling.</li>
-          <li><strong>Single closed loop:</strong> Connects everyone in one cycle (<code>A → B → C → A</code>), preventing mutual swaps automatically.</li>
-          <li><strong>Deadlock-free live picker:</strong> Before returning a random pick, the solver verifies the remaining friends can still complete a valid draw so the last person never gets stuck.</li>
-          <li><strong>Cloud-ready login:</strong> Account &amp; saved-event calls go through <code>auth-store.js</code> so swapping in Firebase Auth / Firestore later requires no UI rewrite.</li>
-        </ol>
-      </div>
-    </details>
   </main>
 
   <footer class="site-footer container">
-    <p>Local-first Christmas Friend app • Zero tracking • Ready for cloud sync later.</p>
+    <p>Powered by Firebase Auth &amp; Firestore • Hosted on Google Cloud Run</p>
   </footer>
 
-  <!-- Toast feedback -->
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- Shuffle Overlay Animation -->
-  <div id="shuffleOverlay" class="shuffle-overlay" hidden aria-live="polite">
-    <div class="shuffle-box">
-      <div class="gift-bounce" aria-hidden="true">🎁</div>
-      <p class="shuffle-title">Drawing Christmas Friends…</p>
-      <p class="shuffle-sub" id="shuffleTicker">Shuffling names</p>
-    </div>
-  </div>
-
-  <!-- Private Sealed Reveal Dialog -->
-  <dialog id="revealDialog" class="modal" closedby="any" aria-labelledby="revealDialogTitle">
+  <!-- Account Dialog -->
+  <dialog id="accountDialog" class="modal" closedby="any" aria-labelledby="accountDialogTitle">
     <div class="modal-body">
       <div class="modal-head">
-        <h1 id="revealDialogTitle" class="modal-title">Sealed envelope</h1>
+        <h1 id="accountDialogTitle" class="modal-title">Your account</h1>
         <form method="dialog">
           <button type="submit" class="icon-close" aria-label="Close">×</button>
         </form>
       </div>
-
-      <div id="revealStepConfirm" class="reveal-stage sealed-stage">
-        <div class="envelope-visual" aria-hidden="true">
-          <div class="envelope-flap"></div>
-          <div class="wax-seal">✶</div>
-        </div>
-        <p class="center-text">Hand the screen to <strong id="confirmGiverName"></strong>.</p>
-        <p class="help-text center-text">Make sure nobody else is peeking before breaking the seal.</p>
-        <div class="modal-actions center-actions">
-          <button type="button" class="btn btn-primary btn-lg" id="confirmRevealBtn" autofocus>
-            Break seal &amp; reveal
-          </button>
-          <form method="dialog">
-            <button type="submit" class="btn btn-quiet">Cancel</button>
-          </form>
+      <div class="profile-card">
+        <span class="profile-avatar" id="profileAvatar"></span>
+        <div>
+          <strong id="profileName"></strong>
+          <p class="help-text" id="profileEmail"></p>
+          <span class="local-pill inline-pill" id="profileRolePill">Participant</span>
         </div>
       </div>
-
-      <div id="revealStepResult" class="reveal-stage revealed-pop" hidden>
-        <p class="eyebrow center-text"><span id="resultGiverName"></span>, your Christmas Friend is</p>
-        <p class="match-name" id="resultReceiverName"></p>
-        <div class="match-extras">
-          <p class="extra-pill" id="resultWishlist" hidden></p>
-          <p class="extra-line" id="resultEventNote" hidden></p>
-        </div>
-        <div class="modal-actions">
-          <span class="copy">
-            <button type="button" class="btn btn-secondary" command="--copy" commandfor="singleCopySource">
-              Copy my slip
-            </button>
-            <span class="tip" role="status"></span>
-          </span>
-          <form method="dialog">
-            <button type="submit" class="btn btn-primary">Hide &amp; close</button>
-          </form>
-        </div>
-        <span id="singleCopySource" class="sr-only"></span>
-      </div>
-    </div>
-  </dialog>
-
-  <!-- Account / Login Dialog -->
-  <dialog id="authDialog" class="modal" closedby="any" aria-labelledby="authDialogTitle">
-    <div class="modal-body">
-      <div class="modal-head">
-        <h1 id="authDialogTitle" class="modal-title">Account</h1>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-quiet danger-link" id="signOutBtn">Sign out</button>
         <form method="dialog">
-          <button type="submit" class="icon-close" aria-label="Close">×</button>
+          <button type="submit" class="btn btn-primary">Done</button>
         </form>
-      </div>
-
-      <div id="authSignedOutView">
-        <p class="local-pill">Local demo login • Saved on this browser only (Cloud later)</p>
-
-        <div class="seg-tabs" role="tablist" aria-label="Authentication mode">
-          <button type="button" class="seg-tab is-active" id="authTabSignIn" role="tab" aria-selected="true">Sign in</button>
-          <button type="button" class="seg-tab" id="authTabSignUp" role="tab" aria-selected="false">Create account</button>
-        </div>
-
-        <form id="authForm" class="auth-form" novalidate>
-          <label class="field" id="authNameWrap" hidden>
-            <span>Full name</span>
-            <input type="text" id="authName" placeholder="e.g. Fasil" autocomplete="name" maxlength="60" />
-          </label>
-          <label class="field">
-            <span>Email</span>
-            <input type="email" id="authEmail" placeholder="you@example.com" autocomplete="email" required />
-          </label>
-          <label class="field">
-            <span>Password</span>
-            <div class="pass-wrap">
-              <input type="password" id="authPassword" placeholder="Min. 6 characters" autocomplete="current-password" required />
-              <button type="button" class="pass-toggle" id="togglePassBtn" aria-label="Show password">Show</button>
-            </div>
-          </label>
-
-          <p id="authError" class="feedback error" role="alert" hidden></p>
-
-          <button type="submit" class="btn btn-primary btn-lg full-btn" id="authSubmitBtn">Sign in</button>
-        </form>
-      </div>
-
-      <div id="authProfileView" hidden>
-        <div class="profile-card">
-          <span class="profile-avatar" id="profileAvatar"></span>
-          <div>
-            <strong id="profileName"></strong>
-            <p class="help-text" id="profileEmail"></p>
-            <p class="local-pill inline-pill">Local account • Ready for Cloud sync</p>
-          </div>
-        </div>
-        <p class="help-text" id="profileStats"></p>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" id="openSavedFromProfileBtn">My saved events</button>
-          <button type="button" class="btn btn-quiet danger-link" id="signOutBtn">Sign out</button>
-        </div>
       </div>
     </div>
   </dialog>
@@ -514,42 +416,35 @@
           <button type="submit" class="icon-close" aria-label="Close">×</button>
         </form>
       </div>
-
       <div class="settings-stack">
         <div>
           <p class="field-label">Theme</p>
-          <div class="seg-tabs" role="radiogroup" aria-label="Theme preference">
+          <div class="seg-tabs" role="radiogroup" aria-label="Theme">
             <button type="button" class="seg-tab" data-theme="system">System</button>
             <button type="button" class="seg-tab" data-theme="light">Light Paper</button>
             <button type="button" class="seg-tab" data-theme="dark">Pine Night</button>
           </div>
         </div>
-
         <label class="toggle-row">
           <input type="checkbox" id="snowToggle" checked />
           <span>
             <strong>Gentle snowfall animation</strong>
-            <small>Automatically paused when your system prefers reduced motion.</small>
+            <small>Paused automatically when reduced motion is enabled.</small>
           </span>
         </label>
       </div>
     </div>
   </dialog>
 
-  <!-- Organizer Confirmation Dialog -->
-  <dialog id="organizerDialog" class="modal" closedby="any" aria-labelledby="organizerDialogTitle">
-    <div class="modal-body">
-      <h1 id="organizerDialogTitle" class="modal-title">Reveal all pairings?</h1>
-      <p class="help-text">If you are participating yourself, viewing the full list will spoil the surprise.</p>
-      <form method="dialog" class="modal-actions">
-        <button value="cancel" class="btn btn-secondary" autofocus>Keep hidden</button>
-        <button value="show" class="btn btn-primary">Show all pairings</button>
-      </form>
+  <!-- Shuffle Overlay -->
+  <div id="shuffleOverlay" class="shuffle-overlay" hidden aria-live="polite">
+    <div class="shuffle-box">
+      <div class="gift-bounce" aria-hidden="true">🎁</div>
+      <p class="shuffle-title">Drawing Christmas Friends…</p>
+      <p class="shuffle-sub" id="shuffleTicker">Shuffling securely</p>
     </div>
-  </dialog>
+  </div>
 
-  <script src="./christmas-friend.js"></script>
-  <script src="./auth-store.js"></script>
-  <script src="./app.js"></script>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
