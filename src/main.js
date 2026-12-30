@@ -24,6 +24,7 @@ import {
   isAdminUser,
   OperationType
 } from './firebase.js';
+import * as TestDB from './local-db.js';
 
 // Normalize 127.0.0.1 -> localhost so Firebase Auth authorized domains match
 const standaloneUrl = new URL(window.location.href);
@@ -48,6 +49,15 @@ const els = {
   loadingView: $('loadingView'),
   authGateView: $('authGateView'),
   signInGoogleBtn: $('signInGoogleBtn'),
+  enterTestModeBtn: $('enterTestModeBtn'),
+  testModeBar: $('testModeBar'),
+  exitTestModeBtn: $('exitTestModeBtn'),
+  testUserSelect: $('testUserSelect'),
+  testTriggerSpinBtn: $('testTriggerSpinBtn'),
+  testResetDrawBtn: $('testResetDrawBtn'),
+  testAddFriendForm: $('testAddFriendForm'),
+  testFriendName: $('testFriendName'),
+  testFriendWish: $('testFriendWish'),
   authFallbackBox: $('authFallbackBox'),
   authFallbackMsg: $('authFallbackMsg'),
   openStandaloneLink: $('openStandaloneLink'),
@@ -115,10 +125,13 @@ const els = {
 
 let currentUser = null;
 let isAdmin = false;
+let testMode = false;
+let testAssignments = [];
 let eventData = null;
 let participants = [];
 let myAssignment = null;
 let myAssignmentRevealedLocal = false;
+let isSpinningReveal = false;
 let unsubscribers = [];
 let assignmentUnsub = null;
 let autoDrawInFlight = false;
@@ -516,12 +529,19 @@ let autoDrawRetryTimer = null;
 let assignRetryCount = 0;
 
 function attachAssignmentListener() {
+  if (testMode) {
+    myAssignment = eventData?.drawLocked
+      ? (testAssignments.find((a) => a.giverUid === currentUser?.uid) || null)
+      : null;
+    if (!isSpinningReveal) renderSpinReveal();
+    return;
+  }
   if (assignRetryTimer) { clearTimeout(assignRetryTimer); assignRetryTimer = null; }
   if (assignmentUnsub) { try { assignmentUnsub(); } catch {} assignmentUnsub = null; }
   if (!currentUser || !currentUser.emailVerified || !eventData?.drawLocked || !isSpinTimeReachedNow()) {
     myAssignment = null;
     assignRetryCount = 0;
-    renderSpinReveal();
+    if (!isSpinningReveal) renderSpinReveal();
     return;
   }
 
@@ -529,7 +549,7 @@ function attachAssignmentListener() {
   if (!mine) {
     myAssignment = null;
     assignRetryCount = 0;
-    renderSpinReveal();
+    if (!isSpinningReveal) renderSpinReveal();
     return;
   }
 
@@ -539,13 +559,12 @@ function attachAssignmentListener() {
     (snap) => {
       assignRetryCount = 0;
       myAssignment = snap.exists() ? snap.data() : null;
-      renderSpinReveal();
+      if (!isSpinningReveal) renderSpinReveal();
     },
     (err) => {
       if (String(err?.message || '').includes('permission')) {
         myAssignment = null;
-        renderSpinReveal();
-        // Bounded retry in case device clock is slightly ahead of Firestore request.time
+        if (!isSpinningReveal) renderSpinReveal();
         if (assignRetryCount < 6) {
           assignRetryCount += 1;
           assignRetryTimer = setTimeout(() => attachAssignmentListener(), Math.min(15000, 2000 * assignRetryCount));
@@ -558,6 +577,7 @@ function attachAssignmentListener() {
 }
 
 function startDataListeners() {
+  if (testMode) return;
   clearListeners();
   if (!currentUser?.emailVerified) {
     showError(els.globalError, 'Please verify your Google email address before joining.');
@@ -593,16 +613,27 @@ function startDataListeners() {
   );
 }
 
-/* ---------- Automatic Server-Side Bijective Draw at Spin Time ---------- */
+/* ---------- Automatic Server-Side (or IndexedDB Test) Bijective Draw ---------- */
 let autoDrawAttempts = 0;
 
 async function tryAutoDraw() {
-  if (!currentUser?.emailVerified || !eventData || eventData.drawLocked) return;
+  if (!eventData || eventData.drawLocked) return;
   if (!isSpinTimeReachedNow()) return;
   if (participants.length < 2) {
-    renderSpinReveal();
+    if (!isSpinningReveal) renderSpinReveal();
     return;
   }
+
+  if (testMode) {
+    const res = await TestDB.runTestAutoDraw();
+    if (res.status === 'drawn') {
+      await refreshTestMode();
+      showToast('Spin time reached — test friends matched 1-to-1 in IndexedDB!');
+    }
+    return;
+  }
+
+  if (!currentUser?.emailVerified) return;
   const spinKey = String(toDate(eventData.spinAt)?.getTime() || '');
   if (autoDrawInFlight) return;
   if (autoDrawAttemptedForSpin === spinKey && autoDrawAttempts >= 5) return;
@@ -719,12 +750,11 @@ function renderSchedule() {
 }
 
 function renderSpinReveal() {
-  if (!eventData || !currentUser) return;
+  if (!eventData || !currentUser || isSpinningReveal) return;
   const mine = participants.find((p) => p.uid === currentUser.uid);
   const spinAt = toDate(eventData.spinAt);
   const spinReached = isSpinTimeReachedNow();
 
-  els.spinError.hidden = true;
   els.copySlipWrap.hidden = true;
   els.reelWish.hidden = true;
   els.reelCountdownNote.textContent = '';
@@ -928,6 +958,14 @@ els.joinForm.addEventListener('submit', async (e) => {
   const wishlist = els.joinWishlist.value.trim().slice(0, 300);
   if (!displayName) return showError(els.joinError, 'Please enter your name.');
 
+  if (testMode) {
+    await TestDB.addOrUpdateTestParticipant({ uid: currentUser.uid, displayName, wishlist });
+    currentUser = { ...currentUser, displayName };
+    await refreshTestMode();
+    showToast('Saved in IndexedDB!');
+    return;
+  }
+
   const ref = doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid);
   const existing = participants.find((p) => p.uid === currentUser.uid);
 
@@ -961,6 +999,12 @@ els.joinForm.addEventListener('submit', async (e) => {
 
 els.leaveEventBtn.addEventListener('click', async () => {
   if (!currentUser) return;
+  if (testMode) {
+    await TestDB.removeTestParticipant(currentUser.uid);
+    await refreshTestMode();
+    showToast('Removed from IndexedDB test draw.');
+    return;
+  }
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid));
@@ -972,44 +1016,55 @@ els.leaveEventBtn.addEventListener('click', async () => {
 });
 
 els.spinRevealBtn.addEventListener('click', async () => {
-  if (!currentUser || !myAssignment) return;
+  if (!currentUser || !myAssignment || isSpinningReveal) return;
   showError(els.spinError, '');
+  isSpinningReveal = true;
   els.spinRevealBtn.disabled = true;
   els.spinEnvelope.hidden = true;
   els.reelWindow.hidden = false;
+  els.reelStage.classList.remove('is-landed');
   els.reelStage.classList.add('is-spinning');
   els.reelLabel.textContent = 'Spinning for your Christmas Friend…';
 
-  if (!REDUCED_MOTION?.matches) {
-    const pool = participants.map((p) => p.displayName).filter((n) => n !== currentUser.displayName);
-    for (let i = 0; i < 16; i += 1) {
-      els.reelName.textContent = pool[i % Math.max(1, pool.length)] || '★';
-      await new Promise((r) => setTimeout(r, 55 + i * 8));
-    }
-  }
-
-  els.reelStage.classList.remove('is-spinning');
-  els.reelStage.classList.add('is-landed');
-
   try {
-    if (!myAssignment.revealedAt) {
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', currentUser.uid), {
-        revealedAt: serverTimestamp()
-      });
-      batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid), {
-        hasRevealed: true,
-        updatedAt: serverTimestamp()
-      });
-      await batch.commit();
+    if (!REDUCED_MOTION?.matches) {
+      const pool = participants.map((p) => p.displayName).filter((n) => n !== currentUser.displayName);
+      for (let i = 0; i < 16; i += 1) {
+        els.reelName.textContent = pool[i % Math.max(1, pool.length)] || '★';
+        await new Promise((r) => setTimeout(r, 55 + i * 8));
+      }
     }
-    myAssignmentRevealedLocal = true;
-    burstConfetti();
-  } catch (err) {
-    showError(els.spinError, err?.message?.includes('permission') ? 'Spin time has not arrived yet.' : err.message);
-  }
 
-  renderSpinReveal();
+    els.reelStage.classList.remove('is-spinning');
+    els.reelStage.classList.add('is-landed');
+
+    if (testMode) {
+      await TestDB.markTestRevealed(currentUser.uid);
+      myAssignmentRevealedLocal = true;
+      await refreshTestMode();
+      burstConfetti();
+    } else {
+      if (!myAssignment.revealedAt) {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', currentUser.uid), {
+          revealedAt: serverTimestamp()
+        });
+        batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid), {
+          hasRevealed: true,
+          updatedAt: serverTimestamp()
+        });
+        await batch.commit();
+      }
+      myAssignmentRevealedLocal = true;
+      burstConfetti();
+    }
+  } catch (err) {
+    console.error('Reveal error:', err);
+    showError(els.spinError, `Could not reveal match: ${err?.message || err}`);
+  } finally {
+    isSpinningReveal = false;
+    renderSpinReveal();
+  }
 });
 
 els.adminEventForm.addEventListener('submit', async (e) => {
@@ -1027,11 +1082,24 @@ els.adminEventForm.addEventListener('submit', async (e) => {
     return showError(els.adminSaveError, 'Gift meeting date must be on or after the spin date.');
   }
 
+  const budget = els.adminBudget.value.trim().slice(0, 60);
+  const note = els.adminNote.value.trim().slice(0, 300);
+
+  if (testMode) {
+    await TestDB.saveTestEvent({
+      title,
+      spinAt: toDate(spinAt).toISOString(),
+      giftAt: toDate(giftAt).toISOString(),
+      budget,
+      note
+    });
+    await refreshTestMode();
+    showToast('Test dates saved in IndexedDB!');
+    return;
+  }
+
   try {
     const ref = doc(db, 'events', DEFAULT_EVENT_ID);
-    const budget = els.adminBudget.value.trim().slice(0, 60);
-    const note = els.adminNote.value.trim().slice(0, 300);
-
     if (!eventData) {
       await setDoc(ref, {
         title,
@@ -1068,6 +1136,161 @@ els.adminEventForm.addEventListener('submit', async (e) => {
   }
 });
 
+/* ---------- IndexedDB Test Mode (No Login) ---------- */
+function renderTestUserSelect() {
+  if (!testMode) return;
+  const prev = currentUser?.uid || '';
+  els.testUserSelect.replaceChildren(
+    ...participants.map((p) => {
+      const opt = document.createElement('option');
+      opt.value = p.uid;
+      opt.textContent = p.displayName;
+      return opt;
+    })
+  );
+  if (participants.some((p) => p.uid === prev)) {
+    els.testUserSelect.value = prev;
+  } else if (participants.length > 0) {
+    const first = participants[0];
+    currentUser = {
+      uid: first.uid,
+      displayName: first.displayName,
+      email: `${first.uid}@local.test`,
+      emailVerified: true,
+      photoURL: ''
+    };
+    isAdmin = first.uid === 'test-fasil';
+    els.testUserSelect.value = first.uid;
+  }
+}
+
+async function refreshTestMode() {
+  const snap = await TestDB.loadSnapshot();
+  eventData = snap.event;
+  participants = snap.participants;
+  testAssignments = snap.assignments;
+  renderTestUserSelect();
+  myAssignment = eventData?.drawLocked
+    ? (testAssignments.find((a) => a.giverUid === currentUser?.uid) || null)
+    : null;
+  myAssignmentRevealedLocal = Boolean(myAssignment?.revealedAt);
+  els.headerAvatar.textContent = getInitials(currentUser?.displayName || 'T');
+  els.headerUserLabel.textContent = (currentUser?.displayName || 'Test').split(/\s+/)[0];
+  renderAll();
+}
+
+async function enterTestMode() {
+  clearListeners();
+  testMode = true;
+  isSpinningReveal = false;
+  showError(els.globalError, '');
+  showError(els.spinError, '');
+  els.authGateView.hidden = true;
+  els.loadingView.hidden = true;
+  els.appView.hidden = false;
+  els.testModeBar.hidden = false;
+  els.headerAuthBtn.hidden = true;
+  const snap = await TestDB.loadSnapshot();
+  const initial = snap.participants[0] || { uid: 'test-fasil', displayName: 'Fasil (Admin)' };
+  currentUser = {
+    uid: initial.uid,
+    displayName: initial.displayName,
+    email: `${initial.uid}@local.test`,
+    emailVerified: true,
+    photoURL: ''
+  };
+  isAdmin = initial.uid === 'test-fasil';
+  await refreshTestMode();
+  showToast('Opened IndexedDB Test Mode (no login required).');
+}
+
+function exitTestMode() {
+  testMode = false;
+  isSpinningReveal = false;
+  els.testModeBar.hidden = true;
+  eventData = null;
+  participants = [];
+  testAssignments = [];
+  myAssignment = null;
+  myAssignmentRevealedLocal = false;
+  const liveUser = auth.currentUser;
+  currentUser = liveUser;
+  isAdmin = isAdminUser(liveUser);
+  if (liveUser) {
+    els.authGateView.hidden = true;
+    els.appView.hidden = false;
+    els.headerAuthBtn.hidden = false;
+    els.headerAvatar.textContent = getInitials(liveUser.displayName || liveUser.email);
+    els.headerUserLabel.textContent = (liveUser.displayName || liveUser.email?.split('@')[0] || 'Account').trim().split(/\s+/)[0];
+    renderAdminCard();
+    startDataListeners();
+  } else {
+    els.authGateView.hidden = false;
+    els.appView.hidden = true;
+    els.headerAuthBtn.hidden = true;
+  }
+}
+
+els.enterTestModeBtn.addEventListener('click', enterTestMode);
+els.exitTestModeBtn.addEventListener('click', exitTestMode);
+
+els.testUserSelect.addEventListener('change', async () => {
+  if (!testMode) return;
+  const uid = els.testUserSelect.value;
+  const chosen = participants.find((p) => p.uid === uid);
+  if (!chosen) return;
+  isSpinningReveal = false;
+  showError(els.spinError, '');
+  currentUser = {
+    uid: chosen.uid,
+    displayName: chosen.displayName,
+    email: `${chosen.uid}@local.test`,
+    emailVerified: true,
+    photoURL: ''
+  };
+  isAdmin = chosen.uid === 'test-fasil';
+  await refreshTestMode();
+});
+
+els.testTriggerSpinBtn.addEventListener('click', async () => {
+  if (!testMode) return;
+  await TestDB.saveTestEvent({ spinAt: new Date(Date.now() - 1000).toISOString() });
+  const res = await TestDB.runTestAutoDraw();
+  await refreshTestMode();
+  if (res.status === 'drawn') {
+    showToast(`Matched ${res.count} test friends 1-to-1! Click Spin & reveal.`);
+  } else if (res.status === 'need_more') {
+    showToast('Add at least 2 test friends first.');
+  } else {
+    showToast('Already matched — switch test users to reveal each match!');
+  }
+});
+
+els.testResetDrawBtn.addEventListener('click', async () => {
+  if (!testMode) return;
+  isSpinningReveal = false;
+  showError(els.spinError, '');
+  await TestDB.resetTestDraw();
+  myAssignmentRevealedLocal = false;
+  await refreshTestMode();
+  showToast('Test draw reset in IndexedDB.');
+});
+
+els.testAddFriendForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!testMode) return;
+  const name = els.testFriendName.value.trim().slice(0, 80);
+  const wishlist = els.testFriendWish.value.trim().slice(0, 300);
+  if (!name) return;
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'friend';
+  const uid = `test-${slug}-${Math.random().toString(36).slice(2, 6)}`;
+  await TestDB.addOrUpdateTestParticipant({ uid, displayName: name, wishlist });
+  els.testFriendName.value = '';
+  els.testFriendWish.value = '';
+  await refreshTestMode();
+  showToast(`Added ${name} to IndexedDB.`);
+});
+
 els.downloadIcsBtn.addEventListener('click', downloadEventIcs);
 
 els.settingsBtn.addEventListener('click', () => {
@@ -1087,6 +1310,7 @@ REDUCED_MOTION?.addEventListener?.('change', syncSnow);
 
 /* ---------- Auth State (instant UI switch!) ---------- */
 onAuthStateChanged(auth, (user) => {
+  if (testMode) return;
   els.loadingView.hidden = true;
   showError(els.globalError, '');
   currentUser = user;
@@ -1105,9 +1329,9 @@ onAuthStateChanged(auth, (user) => {
     return;
   }
 
-  // Immediately transition past login screen (never block on Firestore!)
   els.authGateView.hidden = true;
   els.appView.hidden = false;
+  els.testModeBar.hidden = true;
   els.headerAuthBtn.hidden = false;
   els.headerAvatar.textContent = getInitials(user.displayName || user.email);
   els.headerUserLabel.textContent = (user.displayName || user.email?.split('@')[0] || 'Account').trim().split(/\s+/)[0];
@@ -1122,7 +1346,9 @@ let lastSpinState = false;
 setInterval(() => {
   if (!currentUser || !eventData) return;
   renderSchedule();
-  renderSpinReveal();
+  if (!isSpinningReveal) {
+    renderSpinReveal();
+  }
   renderJoinCard();
   const reached = isSpinTimeReachedNow();
   if (reached && !lastSpinState) {

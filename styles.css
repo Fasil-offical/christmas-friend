@@ -1708,6 +1708,41 @@ summary:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.test-bar {
+  display: grid;
+  gap: 0.8rem;
+  border-style: dashed;
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.test-bar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.test-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.55rem;
+}
+
+.test-add-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .test-add-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .timeline-card {
   display: grid;
   gap: 0.25rem;

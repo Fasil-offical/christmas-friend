@@ -87,6 +87,10 @@
         Sign in with Google
       </button>
 
+      <button type="button" class="btn btn-quiet" id="enterTestModeBtn">
+        Test Mode (No login · IndexedDB)
+      </button>
+
       <div id="authFallbackBox" class="auth-fallback" hidden>
         <p class="help-text" id="authFallbackMsg"></p>
         <a id="openStandaloneLink" class="btn btn-secondary btn-sm" href="#" target="_blank" rel="noopener noreferrer">
@@ -97,6 +101,30 @@
 
     <!-- Signed-in app (single clean page — everything in site) -->
     <div id="appView" class="stack-gap view-enter" hidden>
+      <!-- IndexedDB Test Mode Toolbar (hidden in live Firebase mode) -->
+      <section id="testModeBar" class="panel test-bar" hidden>
+        <div class="test-bar-top">
+          <div>
+            <span class="eyebrow-tag">IndexedDB Test Mode · No Login</span>
+            <p class="help-text">Switch test accounts to verify privacy, add test friends, and trigger spin instantly.</p>
+          </div>
+          <button type="button" class="btn btn-quiet btn-sm" id="exitTestModeBtn">Exit test mode</button>
+        </div>
+        <div class="test-controls">
+          <label class="field field-grow">
+            <span>Acting as</span>
+            <select id="testUserSelect"></select>
+          </label>
+          <button type="button" class="btn btn-secondary btn-sm" id="testTriggerSpinBtn">Trigger spin now</button>
+          <button type="button" class="btn btn-quiet btn-sm" id="testResetDrawBtn">Reset draw</button>
+        </div>
+        <form id="testAddFriendForm" class="test-add-row">
+          <input id="testFriendName" type="text" placeholder="Add test friend name" maxlength="80" />
+          <input id="testFriendWish" type="text" placeholder="Wishlist (optional)" maxlength="300" />
+          <button type="submit" class="btn btn-primary btn-sm">Add</button>
+        </form>
+      </section>
+
       <!-- Waiting for admin to set dates -->
       <section id="noEventNotice" class="panel center-panel" hidden>
         <h2>Dates not set yet</h2>
