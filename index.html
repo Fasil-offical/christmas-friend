@@ -12,8 +12,8 @@
       }
     } catch {}
   </script>
-  <title>Christmas Friend — Gift Exchange &amp; Spin Schedule</title>
-  <meta name="description" content="Sign in with Google to join the Christmas Friend gift exchange, add your wishlist, spin when unlocked, and track the gift meeting date and time." />
+  <title>Christmas Friend</title>
+  <meta name="description" content="Simple, strictly private Christmas Friend draw with automated spin time, gift meeting countdown, and guaranteed 1-to-1 matching." />
 </head>
 <body>
   <canvas id="snowCanvas" class="fx-canvas" aria-hidden="true"></canvas>
@@ -30,7 +30,7 @@
         </span>
         <div>
           <h1>Christmas Friend</h1>
-          <p class="subtitle">Live Secret Santa, wishlists &amp; gift meeting schedule.</p>
+          <p class="subtitle">One random friend for everyone — strictly private.</p>
         </div>
       </div>
 
@@ -48,42 +48,33 @@
         </button>
       </div>
     </div>
-
-    <div class="container" id="tabsWrap" hidden>
-      <nav class="mode-tabs" aria-label="App views">
-        <button type="button" class="mode-tab is-active" data-view="home" id="tabHome">Event &amp; Spin</button>
-        <button type="button" class="mode-tab" data-view="group" id="tabGroup">Participants <span class="tab-badge" id="groupCountBadge">0</span></button>
-        <button type="button" class="mode-tab" data-view="admin" id="tabAdmin" hidden>Admin Controls</button>
-      </nav>
-    </div>
   </header>
 
   <main class="container main-stack">
-    <!-- Global Error Banner -->
     <div id="globalError" class="feedback error" role="alert" hidden></div>
 
-    <!-- Loading Screen -->
+    <!-- Loading -->
     <section id="loadingView" class="panel center-panel">
       <div class="gift-bounce" aria-hidden="true">🎁</div>
-      <p class="help-text">Connecting to Christmas Friend…</p>
+      <p class="help-text">Loading Christmas Friend…</p>
     </section>
 
-    <!-- Signed-out Landing Screen -->
+    <!-- Signed-out screen -->
     <section id="authGateView" class="panel auth-hero view-enter" hidden>
       <div class="envelope-visual hero-env" aria-hidden="true">
         <div class="envelope-flap"></div>
         <div class="wax-seal">✶</div>
       </div>
-      <h2 class="hero-title">Join the Christmas Friend circle</h2>
+      <h2 class="hero-title">Welcome to Christmas Friend</h2>
       <p class="hero-sub">
-        Sign in with Google to enter your wishlist, watch the countdown to spin day,
-        privately reveal your Christmas Friend, and save the gift meeting date to your calendar.
+        Sign in with Google to join. At spin time, everyone automatically gets exactly
+        <strong>one unique random friend</strong> — nobody can see anyone else’s match, not even the admin.
       </p>
 
       <div class="hero-features">
-        <div class="feat-pill">🔒 Private encrypted matches</div>
-        <div class="feat-pill">🎡 Scheduled spin unlock</div>
-        <div class="feat-pill">📅 Gift meeting countdown</div>
+        <div class="feat-pill">🔒 Hidden even from admin</div>
+        <div class="feat-pill">🔁 1-to-1 &amp; onto match</div>
+        <div class="feat-pill">⏱ Auto spin on schedule</div>
       </div>
 
       <button type="button" class="btn btn-primary btn-lg google-btn" id="signInGoogleBtn">
@@ -104,89 +95,49 @@
       </div>
     </section>
 
-    <!-- 1. HOME / EVENT & SPIN VIEW -->
-    <section id="homeView" class="view-enter stack-gap" hidden>
-      <!-- Waiting for admin to initialize event -->
-      <div id="noEventNotice" class="panel center-panel" hidden>
-        <h2>Event not opened yet</h2>
-        <p class="help-text" id="noEventMsg">The admin hasn’t published the Christmas Friend schedule yet. Check back soon!</p>
-        <button type="button" class="btn btn-primary" id="adminCreateEventBtn" hidden>Initialize event &amp; schedule</button>
-      </div>
+    <!-- Signed-in app (single clean page — everything in site) -->
+    <div id="appView" class="stack-gap view-enter" hidden>
+      <!-- Waiting for admin to set dates -->
+      <section id="noEventNotice" class="panel center-panel" hidden>
+        <h2>Dates not set yet</h2>
+        <p class="help-text" id="noEventMsg">Waiting for the admin to set the spin date and gift date.</p>
+      </section>
 
-      <!-- Event Hero Banner -->
-      <div id="eventHeroCard" class="panel hero-event" hidden>
+      <!-- Event Schedule Banner (2 simple dates: Spin & Gift) -->
+      <section id="eventHeroCard" class="panel hero-event" hidden>
         <div class="hero-event-top">
           <div>
-            <span class="eyebrow-tag" id="eventRoleTag">Christmas Friend Event</span>
+            <span class="eyebrow-tag" id="eventRoleTag">Christmas Friend</span>
             <h2 id="eventTitleHeading" class="event-big-title">Christmas Friend 2026</h2>
             <p id="eventMetaLine" class="help-text"></p>
           </div>
-          <button type="button" class="btn btn-quiet btn-sm" id="downloadIcsBtn" hidden>Add to calendar (.ics)</button>
+          <button type="button" class="btn btn-quiet btn-sm" id="downloadIcsBtn" hidden>Save gift date (.ics)</button>
         </div>
 
         <p id="eventNoteBox" class="event-note" hidden></p>
 
-        <!-- 3-step Schedule Timeline -->
-        <div class="timeline-grid">
-          <div class="timeline-card" id="cardLoginWindow">
-            <span class="tl-label">1. Login / Join Window</span>
-            <strong class="tl-value" id="tlLoginDate">Open</strong>
-            <span class="tl-status" id="tlLoginStatus">Join anytime</span>
-          </div>
+        <div class="timeline-grid timeline-2">
           <div class="timeline-card" id="cardSpinWindow">
-            <span class="tl-label">2. Spin &amp; Reveal Date</span>
-            <strong class="tl-value" id="tlSpinDate">To be announced</strong>
+            <span class="tl-label">Auto Spin Date &amp; Time</span>
+            <strong class="tl-value" id="tlSpinDate">Not set</strong>
             <span class="tl-status" id="tlSpinStatus">Waiting for admin</span>
           </div>
           <div class="timeline-card" id="cardGiftWindow">
-            <span class="tl-label">3. Gift Meeting Date</span>
-            <strong class="tl-value" id="tlGiftDate">To be announced</strong>
-            <span class="tl-status" id="tlGiftStatus">Check back soon</span>
+            <span class="tl-label">Gift Meeting Date &amp; Time</span>
+            <strong class="tl-value" id="tlGiftDate">Not set</strong>
+            <span class="tl-status" id="tlGiftStatus">Waiting for admin</span>
           </div>
         </div>
-      </div>
-
-      <!-- Join / Wishlist Card -->
-      <section id="joinCard" class="panel" hidden>
-        <div class="section-head">
-          <div>
-            <h2 id="joinHeading">Join the draw</h2>
-            <p class="help-text" id="joinSub">Save your name and gift wishlist hint so your Christmas Friend knows what to bring.</p>
-          </div>
-          <span class="progress-pill" id="joinBadge">Not joined</span>
-        </div>
-
-        <form id="joinForm" class="stack-form">
-          <div class="form-grid-3">
-            <label class="field">
-              <span>Display name *</span>
-              <input id="joinName" type="text" maxlength="80" required placeholder="Your name" />
-            </label>
-            <label class="field">
-              <span>Phone <small class="opt">(private to admin)</small></span>
-              <input id="joinPhone" type="text" maxlength="40" placeholder="Optional contact" />
-            </label>
-            <label class="field">
-              <span>Gift wishlist hint</span>
-              <input id="joinWishlist" type="text" maxlength="300" placeholder="e.g. Coffee mug, book, plant" />
-            </label>
-          </div>
-          <p id="joinError" class="feedback error" role="alert" hidden></p>
-          <div class="form-row-end">
-            <button type="button" class="btn btn-quiet danger-link" id="leaveEventBtn" hidden>Leave draw</button>
-            <button type="submit" class="btn btn-primary" id="joinSubmitBtn">Join Christmas Friend</button>
-          </div>
-        </form>
       </section>
 
-      <!-- Spin & Reveal Card -->
+      <!-- Your Secret Christmas Friend (Spin & Reveal) -->
       <section id="spinRevealCard" class="panel" hidden>
         <div class="section-head">
           <div>
             <h2>Your Christmas Friend</h2>
-            <p class="help-text">Matches stay locked by Firestore security rules until the admin’s Spin Date &amp; Time.</p>
+            <p class="help-text">1-to-1 &amp; onto matching: every person gets 1 unique friend, never themselves. Even the admin cannot see others’ matches.</p>
           </div>
-          <span class="progress-pill" id="spinUnlockBadge">Locked</span>
+          <span class="progress-pill" id="spinUnlockBadge">Waiting</span>
         </div>
 
         <div class="reel-stage" id="reelStage" aria-live="polite">
@@ -194,16 +145,16 @@
             <div class="envelope-flap"></div>
             <div class="wax-seal">✶</div>
           </div>
-          <span class="reel-label" id="reelLabel">Waiting for spin unlock</span>
+          <span class="reel-label" id="reelLabel">Waiting for spin time</span>
           <div class="reel-window" id="reelWindow" hidden>
             <div class="reel-name" id="reelName">?</div>
           </div>
           <p class="reel-wish" id="reelWish" hidden></p>
           <p class="help-text" id="reelCountdownNote"></p>
           <div class="reel-actions">
-            <button type="button" class="btn btn-primary btn-lg" id="spinRevealBtn" hidden>Spin &amp; reveal my match</button>
+            <button type="button" class="btn btn-primary btn-lg" id="spinRevealBtn" hidden>Spin &amp; reveal my friend</button>
             <span class="copy" id="copySlipWrap" hidden>
-              <button type="button" class="btn btn-secondary" command="--copy" commandfor="slipCopySource">Copy my slip</button>
+              <button type="button" class="btn btn-secondary" command="--copy" commandfor="slipCopySource">Copy my match</button>
               <span class="tip" role="status"></span>
             </span>
           </div>
@@ -211,29 +162,55 @@
         </div>
         <p id="spinError" class="feedback error" role="alert" hidden></p>
       </section>
-    </section>
 
-    <!-- 2. PARTICIPANTS VIEW -->
-    <section id="groupView" class="panel view-enter" hidden>
-      <div class="section-head">
-        <div>
-          <h2>Joined participants</h2>
-          <p class="help-text">Names and wishlists of everyone participating. Private emails/phones are only visible to the admin.</p>
-        </div>
-        <span class="progress-pill" id="participantsCountPill">0 joined</span>
-      </div>
-      <ul id="participantsGrid" class="participant-cards"></ul>
-      <p id="participantsEmpty" class="help-text" hidden>No participants have joined yet.</p>
-    </section>
-
-    <!-- 3. ADMIN CONTROLS VIEW -->
-    <section id="adminView" class="view-enter stack-gap" hidden>
-      <!-- Schedule Settings -->
-      <section class="panel">
+      <!-- Join / Wishlist Card -->
+      <section id="joinCard" class="panel" hidden>
         <div class="section-head">
           <div>
-            <h2>Admin Schedule &amp; Event Settings</h2>
-            <p class="help-text">Only you (<strong>fasildeathshot@gmail.com</strong>) can edit dates, run the draw, or view all matches.</p>
+            <h2 id="joinHeading">Join the draw</h2>
+            <p class="help-text" id="joinSub">Add your name and optional gift idea so your secret friend knows what you like.</p>
+          </div>
+          <span class="progress-pill" id="joinBadge">Not joined</span>
+        </div>
+
+        <form id="joinForm" class="stack-form">
+          <div class="meta-grid">
+            <label class="field">
+              <span>Your name *</span>
+              <input id="joinName" type="text" maxlength="80" required placeholder="Your display name" />
+            </label>
+            <label class="field">
+              <span>Wishlist hint <small class="opt">(optional)</small></span>
+              <input id="joinWishlist" type="text" maxlength="300" placeholder="e.g. Coffee mug, book, chocolate" />
+            </label>
+          </div>
+          <p id="joinError" class="feedback error" role="alert" hidden></p>
+          <div class="form-row-end">
+            <button type="button" class="btn btn-quiet danger-link" id="leaveEventBtn" hidden>Leave</button>
+            <button type="submit" class="btn btn-primary" id="joinSubmitBtn">Join now</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Simple Participant List (names + wishlists only — never matches!) -->
+      <section id="groupCard" class="panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Joined friends</h2>
+            <p class="help-text">Domain &amp; codomain of the draw (each person gives once and receives once).</p>
+          </div>
+          <span class="progress-pill" id="participantsCountPill">0 joined</span>
+        </div>
+        <ul id="participantsGrid" class="participant-cards"></ul>
+        <p id="participantsEmpty" class="help-text" hidden>Nobody has joined yet.</p>
+      </section>
+
+      <!-- Admin-only Schedule Card (NO match visibility, NO manual draw!) -->
+      <section id="adminCard" class="panel" hidden>
+        <div class="section-head">
+          <div>
+            <h2>Admin — Set Dates</h2>
+            <p class="help-text">Set the automatic spin date/time and gift meeting date/time. You cannot view anyone else’s friend.</p>
           </div>
           <span class="progress-pill">Admin</span>
         </div>
@@ -245,138 +222,33 @@
               <input id="adminTitle" type="text" maxlength="100" required placeholder="Christmas Friend 2026" />
             </label>
             <label class="field">
-              <span>Login / join opens</span>
-              <input id="adminLoginStart" type="datetime-local" />
+              <span>Spin date &amp; time (auto draw) *</span>
+              <input id="adminSpinAt" type="datetime-local" required />
             </label>
             <label class="field">
-              <span>Login / join closes</span>
-              <input id="adminLoginEnd" type="datetime-local" />
+              <span>Gift meeting date &amp; time *</span>
+              <input id="adminGiftAt" type="datetime-local" required />
             </label>
             <label class="field">
-              <span>Spin &amp; reveal date/time</span>
-              <input id="adminSpinAt" type="datetime-local" />
-            </label>
-            <label class="field">
-              <span>Gift meeting date/time</span>
-              <input id="adminGiftAt" type="datetime-local" />
-            </label>
-            <label class="field">
-              <span>Gift budget</span>
+              <span>Gift budget <small class="opt">(optional)</small></span>
               <input id="adminBudget" type="text" maxlength="60" placeholder="e.g. ₹500" />
             </label>
             <label class="field">
-              <span>Venue or meeting link</span>
-              <input id="adminVenue" type="text" maxlength="200" placeholder="e.g. Main Hall / Google Meet" />
-            </label>
-            <label class="field span-2">
-              <span>Instructions / dress code</span>
-              <textarea id="adminNote" rows="2" maxlength="500" placeholder="Wrap gifts without name tags, wear red or green…"></textarea>
+              <span>Note <small class="opt">(optional)</small></span>
+              <input id="adminNote" type="text" maxlength="300" placeholder="e.g. Wear red or green" />
             </label>
           </div>
-
-          <div class="rules-grid">
-            <label class="toggle-row">
-              <input type="checkbox" id="adminSingleCycle" checked />
-              <span>
-                <strong>Single closed loop (A → B → C → A)</strong>
-                <small>Connects everyone in one circle and prevents mutual swaps automatically.</small>
-              </span>
-            </label>
-            <label class="toggle-row" id="adminMutualWrap">
-              <input type="checkbox" id="adminNoMutual" checked />
-              <span>
-                <strong>Prevent mutual pairs (A ↔ B)</strong>
-                <small>Requires at least 3 participants.</small>
-              </span>
-            </label>
-          </div>
-
           <p id="adminSaveError" class="feedback error" role="alert" hidden></p>
           <div class="form-row-end">
-            <button type="submit" class="btn btn-primary" id="adminSaveScheduleBtn">Save schedule &amp; settings</button>
+            <button type="submit" class="btn btn-primary" id="adminSaveScheduleBtn">Save dates</button>
           </div>
         </form>
       </section>
-
-      <!-- Exclusions & Draw -->
-      <section class="panel">
-        <div class="section-head">
-          <div>
-            <h2>Exclusions &amp; Draw</h2>
-            <p class="help-text">Add private exclusion rules, then run the fair draw. Matches stay hidden from participants until your Spin Date.</p>
-          </div>
-          <span class="progress-pill" id="drawStatusPill">Not drawn</span>
-        </div>
-
-        <div class="exclusion-form">
-          <select id="exFrom" aria-label="Giver"></select>
-          <span class="arrow-label">cannot draw</span>
-          <select id="exTo" aria-label="Receiver"></select>
-          <label class="inline-check">
-            <input type="checkbox" id="exMutual" checked />
-            Both ways
-          </label>
-          <button type="button" class="btn btn-secondary btn-sm" id="addExBtn">Add rule</button>
-        </div>
-        <ul id="exList" class="rule-list"></ul>
-
-        <hr class="divider" />
-
-        <div class="draw-bar">
-          <button type="button" class="btn btn-primary btn-lg" id="adminRunDrawBtn">✦ Run Christmas Friend Draw</button>
-          <button type="button" class="btn btn-quiet danger-link" id="adminResetDrawBtn" hidden>Reset draw</button>
-        </div>
-        <p id="adminDrawError" class="feedback error" role="alert" hidden></p>
-      </section>
-
-      <!-- Admin Private Directory & Assignments -->
-      <section class="panel">
-        <div class="section-head">
-          <div>
-            <h2>Admin Overview</h2>
-            <p class="help-text">Private participant contact details and current assignments (visible only to you).</p>
-          </div>
-          <div class="toolbar-inline">
-            <button type="button" class="btn btn-secondary btn-sm" id="adminTogglePairsBtn">Show pairings</button>
-            <button type="button" class="btn btn-quiet btn-sm" id="adminCsvBtn" hidden>Export CSV</button>
-          </div>
-        </div>
-
-        <div class="table-wrap" id="adminPairsWrap" hidden>
-          <table class="pair-table">
-            <thead>
-              <tr>
-                <th>Giver</th>
-                <th>Christmas Friend</th>
-                <th>Wishlist</th>
-                <th>Revealed</th>
-              </tr>
-            </thead>
-            <tbody id="adminPairsBody"></tbody>
-          </table>
-        </div>
-
-        <h3 class="sub-heading">Registered Contacts</h3>
-        <div class="table-wrap">
-          <table class="pair-table">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Wishlist</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody id="adminContactsBody"></tbody>
-          </table>
-        </div>
-      </section>
-    </section>
+    </div>
   </main>
 
   <footer class="site-footer container">
-    <p>Powered by Firebase Auth &amp; Firestore • Hosted on Google Cloud Run</p>
+    <p>Strict 1-to-1 &amp; onto matching • Nobody (not even admin) can view others’ matches.</p>
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -435,15 +307,6 @@
       </div>
     </div>
   </dialog>
-
-  <!-- Shuffle Overlay -->
-  <div id="shuffleOverlay" class="shuffle-overlay" hidden aria-live="polite">
-    <div class="shuffle-box">
-      <div class="gift-bounce" aria-hidden="true">🎁</div>
-      <p class="shuffle-title">Drawing Christmas Friends…</p>
-      <p class="shuffle-sub" id="shuffleTicker">Shuffling securely</p>
-    </div>
-  </div>
 
   <script type="module" src="/src/main.js"></script>
 </body>

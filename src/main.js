@@ -6,10 +6,8 @@ import {
 } from 'firebase/auth';
 import {
   collection,
-  deleteDoc,
   doc,
   getDoc,
-  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -17,7 +15,6 @@ import {
   updateDoc,
   writeBatch
 } from 'firebase/firestore';
-import * as ChristmasFriend from '../christmas-friend.js';
 import {
   auth,
   db,
@@ -28,7 +25,7 @@ import {
   OperationType
 } from './firebase.js';
 
-// Normalize 127.0.0.1 -> localhost so Firebase Auth authorized domain matches
+// Normalize 127.0.0.1 -> localhost so Firebase Auth authorized domains match
 const standaloneUrl = new URL(window.location.href);
 if (standaloneUrl.hostname === '127.0.0.1') {
   standaloneUrl.hostname = 'localhost';
@@ -47,11 +44,6 @@ const els = {
   headerAuthBtn: $('headerAuthBtn'),
   headerAvatar: $('headerAvatar'),
   headerUserLabel: $('headerUserLabel'),
-  tabsWrap: $('tabsWrap'),
-  tabHome: $('tabHome'),
-  tabGroup: $('tabGroup'),
-  tabAdmin: $('tabAdmin'),
-  groupCountBadge: $('groupCountBadge'),
   globalError: $('globalError'),
   loadingView: $('loadingView'),
   authGateView: $('authGateView'),
@@ -59,38 +51,21 @@ const els = {
   authFallbackBox: $('authFallbackBox'),
   authFallbackMsg: $('authFallbackMsg'),
   openStandaloneLink: $('openStandaloneLink'),
-  homeView: $('homeView'),
-  groupView: $('groupView'),
-  adminView: $('adminView'),
+  appView: $('appView'),
   noEventNotice: $('noEventNotice'),
   noEventMsg: $('noEventMsg'),
-  adminCreateEventBtn: $('adminCreateEventBtn'),
   eventHeroCard: $('eventHeroCard'),
   eventRoleTag: $('eventRoleTag'),
   eventTitleHeading: $('eventTitleHeading'),
   eventMetaLine: $('eventMetaLine'),
   downloadIcsBtn: $('downloadIcsBtn'),
   eventNoteBox: $('eventNoteBox'),
-  cardLoginWindow: $('cardLoginWindow'),
   cardSpinWindow: $('cardSpinWindow'),
   cardGiftWindow: $('cardGiftWindow'),
-  tlLoginDate: $('tlLoginDate'),
-  tlLoginStatus: $('tlLoginStatus'),
   tlSpinDate: $('tlSpinDate'),
   tlSpinStatus: $('tlSpinStatus'),
   tlGiftDate: $('tlGiftDate'),
   tlGiftStatus: $('tlGiftStatus'),
-  joinCard: $('joinCard'),
-  joinHeading: $('joinHeading'),
-  joinSub: $('joinSub'),
-  joinBadge: $('joinBadge'),
-  joinForm: $('joinForm'),
-  joinName: $('joinName'),
-  joinPhone: $('joinPhone'),
-  joinWishlist: $('joinWishlist'),
-  joinError: $('joinError'),
-  leaveEventBtn: $('leaveEventBtn'),
-  joinSubmitBtn: $('joinSubmitBtn'),
   spinRevealCard: $('spinRevealCard'),
   spinUnlockBadge: $('spinUnlockBadge'),
   reelStage: $('reelStage'),
@@ -104,37 +79,29 @@ const els = {
   copySlipWrap: $('copySlipWrap'),
   slipCopySource: $('slipCopySource'),
   spinError: $('spinError'),
+  joinCard: $('joinCard'),
+  joinHeading: $('joinHeading'),
+  joinSub: $('joinSub'),
+  joinBadge: $('joinBadge'),
+  joinForm: $('joinForm'),
+  joinName: $('joinName'),
+  joinWishlist: $('joinWishlist'),
+  joinError: $('joinError'),
+  leaveEventBtn: $('leaveEventBtn'),
+  joinSubmitBtn: $('joinSubmitBtn'),
+  groupCard: $('groupCard'),
   participantsCountPill: $('participantsCountPill'),
   participantsGrid: $('participantsGrid'),
   participantsEmpty: $('participantsEmpty'),
+  adminCard: $('adminCard'),
   adminEventForm: $('adminEventForm'),
   adminTitle: $('adminTitle'),
-  adminLoginStart: $('adminLoginStart'),
-  adminLoginEnd: $('adminLoginEnd'),
   adminSpinAt: $('adminSpinAt'),
   adminGiftAt: $('adminGiftAt'),
   adminBudget: $('adminBudget'),
-  adminVenue: $('adminVenue'),
   adminNote: $('adminNote'),
-  adminSingleCycle: $('adminSingleCycle'),
-  adminMutualWrap: $('adminMutualWrap'),
-  adminNoMutual: $('adminNoMutual'),
   adminSaveError: $('adminSaveError'),
   adminSaveScheduleBtn: $('adminSaveScheduleBtn'),
-  drawStatusPill: $('drawStatusPill'),
-  exFrom: $('exFrom'),
-  exTo: $('exTo'),
-  exMutual: $('exMutual'),
-  addExBtn: $('addExBtn'),
-  exList: $('exList'),
-  adminRunDrawBtn: $('adminRunDrawBtn'),
-  adminResetDrawBtn: $('adminResetDrawBtn'),
-  adminDrawError: $('adminDrawError'),
-  adminTogglePairsBtn: $('adminTogglePairsBtn'),
-  adminCsvBtn: $('adminCsvBtn'),
-  adminPairsWrap: $('adminPairsWrap'),
-  adminPairsBody: $('adminPairsBody'),
-  adminContactsBody: $('adminContactsBody'),
   toast: $('toast'),
   accountDialog: $('accountDialog'),
   profileAvatar: $('profileAvatar'),
@@ -143,25 +110,19 @@ const els = {
   profileRolePill: $('profileRolePill'),
   signOutBtn: $('signOutBtn'),
   settingsDialog: $('settingsDialog'),
-  snowToggle: $('snowToggle'),
-  shuffleOverlay: $('shuffleOverlay'),
-  shuffleTicker: $('shuffleTicker')
+  snowToggle: $('snowToggle')
 };
 
-// App state (synced live from Firestore)
 let currentUser = null;
 let isAdmin = false;
-let currentView = 'home';
 let eventData = null;
 let participants = [];
-let privateContacts = new Map();
-let exclusions = [];
-let adminAssignments = [];
 let myAssignment = null;
 let myAssignmentRevealedLocal = false;
-let adminPairsVisible = false;
 let unsubscribers = [];
 let assignmentUnsub = null;
+let autoDrawInFlight = false;
+let autoDrawAttemptedForSpin = null;
 let snowEnabled = loadSnowPref();
 let toastTimer = null;
 let lastCopyMessage = '';
@@ -185,6 +146,11 @@ function getInitials(name) {
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
+}
+
+function sanitizePhotoUrl(url) {
+  if (typeof url !== 'string' || !url.startsWith('https://')) return '';
+  return url.length <= 2048 ? url : '';
 }
 
 function showError(el, msg) {
@@ -244,20 +210,9 @@ function formatCountdown(targetDate) {
   return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s left`;
 }
 
-function isLoginOpenNow() {
-  if (!eventData) return false;
-  const now = Date.now();
-  const start = toDate(eventData.loginWindowStart);
-  const end = toDate(eventData.loginWindowEnd);
-  if (start && now < start.getTime()) return false;
-  if (end && now > end.getTime()) return false;
-  return true;
-}
-
-function isSpinUnlockedNow() {
-  if (!eventData) return false;
-  const spin = toDate(eventData.spinAt);
-  if (!spin) return true;
+function isSpinTimeReachedNow() {
+  const spin = toDate(eventData?.spinAt);
+  if (!spin) return false;
   return Date.now() >= spin.getTime();
 }
 
@@ -352,13 +307,13 @@ function resizeCanvas(c) {
 }
 
 function initFlakes() {
-  const count = Math.min(46, Math.max(18, Math.floor(window.innerWidth / 30)));
+  const count = Math.min(44, Math.max(18, Math.floor(window.innerWidth / 30)));
   flakes = Array.from({ length: count }, () => ({
     x: Math.random() * window.innerWidth,
     y: Math.random() * window.innerHeight,
     r: 1.2 + Math.random() * 2.3,
-    vy: 0.32 + Math.random() * 0.7,
-    vx: -0.22 + Math.random() * 0.44,
+    vy: 0.3 + Math.random() * 0.65,
+    vx: -0.2 + Math.random() * 0.4,
     wobble: Math.random() * Math.PI * 2
   }));
 }
@@ -373,7 +328,7 @@ function drawSnow() {
   snowCtx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--snow-color').trim() || 'rgba(200,200,200,0.4)';
   for (const f of flakes) {
     f.wobble += 0.015;
-    f.x += f.vx + Math.sin(f.wobble) * 0.28;
+    f.x += f.vx + Math.sin(f.wobble) * 0.25;
     f.y += f.vy;
     if (f.y > window.innerHeight + 6) { f.y = -6; f.x = Math.random() * window.innerWidth; }
     if (f.x < -8) f.x = window.innerWidth + 8;
@@ -435,7 +390,7 @@ function tickConfetti() {
 
 window.addEventListener('resize', () => { resizeCanvas(els.snowCanvas); resizeCanvas(els.confettiCanvas); initFlakes(); });
 
-/* ---------- Copy Handler (Modern Web Guidance) ---------- */
+/* ---------- Copy Handler ---------- */
 function legacyCopy(text) {
   const prev = document.activeElement;
   const f = Object.assign(document.createElement('textarea'), { value: text });
@@ -487,59 +442,49 @@ if ('CommandEvent' in window) {
   });
 }
 
-/* ---------- .ics Calendar Export ---------- */
+/* ---------- .ics Download ---------- */
 function toIcsUtc(d) {
   return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }
 function escapeIcs(v) {
   return String(v ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 }
-function downloadFile(filename, content, mime) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.append(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
-}
 function downloadEventIcs() {
   const gift = toDate(eventData?.giftAt);
-  if (!gift) return showToast('Admin has not set the gift meeting date yet.');
+  if (!gift) return showToast('Gift date is not set yet.');
   const end = new Date(gift.getTime() + 90 * 60 * 1000);
   const desc = [
     eventData.budget ? `Gift budget: ${eventData.budget}` : '',
-    eventData.note || '',
-    eventData.spinAt ? `Spin unlocks: ${formatDateTime(eventData.spinAt)}` : ''
+    eventData.note || ''
   ].filter(Boolean).join('\n');
-
   const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Christmas Friend//Firebase App//EN',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Christmas Friend//EN',
     'BEGIN:VEVENT', `UID:cf-${DEFAULT_EVENT_ID}-${gift.getTime()}@christmas-friend`,
     `DTSTAMP:${toIcsUtc(new Date())}`, `DTSTART:${toIcsUtc(gift)}`, `DTEND:${toIcsUtc(end)}`,
-    `SUMMARY:${escapeIcs(eventData.title || 'Christmas Friend Gift Exchange')}`,
-    `LOCATION:${escapeIcs(eventData.venue || '')}`,
+    `SUMMARY:${escapeIcs(eventData.title || 'Christmas Friend Gift Meeting')}`,
     `DESCRIPTION:${escapeIcs(desc)}`,
     'END:VEVENT', 'END:VCALENDAR'
   ];
-  downloadFile('christmas-friend-meeting.ics', lines.join('\r\n'), 'text/calendar;charset=utf-8');
-  showToast('Calendar invite (.ics) downloaded.');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'christmas-friend-gift.ics';
+  document.body.append(a); a.click(); a.remove();
+  URL.revokeObjectURL(a.href);
+  showToast('Gift date saved (.ics).');
 }
 
-/* ---------- Firestore Listeners & Profile Sync ---------- */
+/* ---------- Firestore Listeners & Non-Blocking Profile Sync ---------- */
 function clearListeners() {
-  for (const unsub of unsubscribers) {
-    try { unsub(); } catch {}
-  }
+  if (assignRetryTimer) { clearTimeout(assignRetryTimer); assignRetryTimer = null; }
+  if (autoDrawRetryTimer) { clearTimeout(autoDrawRetryTimer); autoDrawRetryTimer = null; }
+  for (const unsub of unsubscribers) { try { unsub(); } catch {} }
   unsubscribers = [];
   if (assignmentUnsub) { try { assignmentUnsub(); } catch {} assignmentUnsub = null; }
 }
 
-function sanitizePhotoUrl(url) {
-  if (typeof url !== 'string' || !url.startsWith('https://')) return '';
-  return url.length <= 2048 ? url : '';
-}
-
 async function syncUserProfile(user) {
+  if (!user.emailVerified) return;
   const pubRef = doc(db, 'users', user.uid);
   const privRef = doc(db, 'users_private', user.uid);
   const trimmedName = String(user.displayName || '').trim();
@@ -548,11 +493,6 @@ async function syncUserProfile(user) {
 
   try {
     await setDoc(pubRef, { uid: user.uid, displayName, photoURL, updatedAt: serverTimestamp() }, { merge: true });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${user.uid}`);
-  }
-
-  try {
     const existing = await getDoc(privRef);
     if (!existing.exists()) {
       await setDoc(privRef, {
@@ -566,20 +506,29 @@ async function syncUserProfile(user) {
       await updateDoc(privRef, { lastLoginAt: serverTimestamp(), updatedAt: serverTimestamp() });
     }
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users_private/${user.uid}`);
+    // Do NOT block login UI if profile sync hits a transient or schema error
+    console.warn('Profile sync warning:', err?.message || err);
   }
 }
 
+let assignRetryTimer = null;
+let autoDrawRetryTimer = null;
+let assignRetryCount = 0;
+
 function attachAssignmentListener() {
+  if (assignRetryTimer) { clearTimeout(assignRetryTimer); assignRetryTimer = null; }
   if (assignmentUnsub) { try { assignmentUnsub(); } catch {} assignmentUnsub = null; }
-  if (!currentUser || !eventData?.drawLocked) {
+  if (!currentUser || !currentUser.emailVerified || !eventData?.drawLocked || !isSpinTimeReachedNow()) {
     myAssignment = null;
+    assignRetryCount = 0;
     renderSpinReveal();
     return;
   }
 
-  if (!isAdmin && !isSpinUnlockedNow()) {
+  const mine = participants.find((p) => p.uid === currentUser.uid);
+  if (!mine) {
     myAssignment = null;
+    assignRetryCount = 0;
     renderSpinReveal();
     return;
   }
@@ -588,14 +537,19 @@ function attachAssignmentListener() {
   assignmentUnsub = onSnapshot(
     doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', currentUser.uid),
     (snap) => {
+      assignRetryCount = 0;
       myAssignment = snap.exists() ? snap.data() : null;
       renderSpinReveal();
     },
     (err) => {
-      // Expected if spin window just locked server-side
       if (String(err?.message || '').includes('permission')) {
         myAssignment = null;
         renderSpinReveal();
+        // Bounded retry in case device clock is slightly ahead of Firestore request.time
+        if (assignRetryCount < 6) {
+          assignRetryCount += 1;
+          assignRetryTimer = setTimeout(() => attachAssignmentListener(), Math.min(15000, 2000 * assignRetryCount));
+        }
         return;
       }
       handleFirestoreError(err, OperationType.GET, path);
@@ -605,15 +559,19 @@ function attachAssignmentListener() {
 
 function startDataListeners() {
   clearListeners();
-  const evRef = doc(db, 'events', DEFAULT_EVENT_ID);
+  if (!currentUser?.emailVerified) {
+    showError(els.globalError, 'Please verify your Google email address before joining.');
+    return;
+  }
 
   unsubscribers.push(
     onSnapshot(
-      evRef,
+      doc(db, 'events', DEFAULT_EVENT_ID),
       (snap) => {
         eventData = snap.exists() ? snap.data() : null;
         attachAssignmentListener();
         renderAll();
+        tryAutoDraw();
       },
       (err) => handleFirestoreError(err, OperationType.GET, `events/${DEFAULT_EVENT_ID}`)
     )
@@ -623,157 +581,140 @@ function startDataListeners() {
     onSnapshot(
       collection(db, 'events', DEFAULT_EVENT_ID, 'participants'),
       (snap) => {
-        participants = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+        participants = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
           .sort((a, b) => (a.displayName || '').localeCompare(b.displayName || ''));
+        attachAssignmentListener();
         renderAll();
+        tryAutoDraw();
       },
       (err) => handleFirestoreError(err, OperationType.LIST, `events/${DEFAULT_EVENT_ID}/participants`)
     )
   );
+}
 
-  if (isAdmin) {
-    unsubscribers.push(
-      onSnapshot(
-        collection(db, 'events', DEFAULT_EVENT_ID, 'participants_private'),
-        (snap) => {
-          privateContacts = new Map(snap.docs.map((d) => [d.id, d.data()]));
-          renderAdminTables();
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, `events/${DEFAULT_EVENT_ID}/participants_private`)
-      )
-    );
-    unsubscribers.push(
-      onSnapshot(
-        collection(db, 'events', DEFAULT_EVENT_ID, 'exclusions'),
-        (snap) => {
-          exclusions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          renderAdminExclusions();
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, `events/${DEFAULT_EVENT_ID}/exclusions`)
-      )
-    );
-    unsubscribers.push(
-      onSnapshot(
-        collection(db, 'events', DEFAULT_EVENT_ID, 'assignments'),
-        (snap) => {
-          adminAssignments = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          renderAdminTables();
-        },
-        (err) => handleFirestoreError(err, OperationType.LIST, `events/${DEFAULT_EVENT_ID}/assignments`)
-      )
-    );
+/* ---------- Automatic Server-Side Bijective Draw at Spin Time ---------- */
+let autoDrawAttempts = 0;
+
+async function tryAutoDraw() {
+  if (!currentUser?.emailVerified || !eventData || eventData.drawLocked) return;
+  if (!isSpinTimeReachedNow()) return;
+  if (participants.length < 2) {
+    renderSpinReveal();
+    return;
+  }
+  const spinKey = String(toDate(eventData.spinAt)?.getTime() || '');
+  if (autoDrawInFlight) return;
+  if (autoDrawAttemptedForSpin === spinKey && autoDrawAttempts >= 5) return;
+
+  autoDrawInFlight = true;
+  if (autoDrawAttemptedForSpin !== spinKey) {
+    autoDrawAttemptedForSpin = spinKey;
+    autoDrawAttempts = 0;
+  }
+
+  try {
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch('/api/auto-draw', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`
+      }
+    });
+    const body = await res.json().catch(() => ({}));
+
+    if (res.ok && body.status === 'drawn') {
+      autoDrawAttempts = 0;
+      showToast('Spin time reached — everyone has been matched 1-to-1!');
+      return;
+    }
+    if (res.ok && body.status === 'already_drawn') {
+      autoDrawAttempts = 0;
+      return;
+    }
+    if (res.status === 409 && body.status === 'not_yet_open') {
+      // Do not consume failure budget for client-server clock skew
+      const targetMs = body.spinAt ? new Date(body.spinAt).getTime() : NaN;
+      const waitMs = Number.isFinite(targetMs)
+        ? Math.min(60000, Math.max(2000, targetMs - Date.now() + 1000))
+        : 5000;
+      if (autoDrawRetryTimer) clearTimeout(autoDrawRetryTimer);
+      autoDrawRetryTimer = setTimeout(() => tryAutoDraw(), waitMs);
+      return;
+    }
+    if (res.status === 409 && body.status === 'need_more_participants') {
+      renderSpinReveal();
+      return;
+    }
+    autoDrawAttempts += 1;
+    if (!res.ok) {
+      showError(els.spinError, body.error || 'Could not run automated draw yet. Retrying…');
+      if (autoDrawRetryTimer && autoDrawAttempts < 5) clearTimeout(autoDrawRetryTimer);
+      if (autoDrawAttempts < 5) {
+        autoDrawRetryTimer = setTimeout(() => tryAutoDraw(), 4000);
+      }
+    }
+  } catch (err) {
+    autoDrawAttempts += 1;
+    showError(els.spinError, 'Network error starting automated draw. Retrying…');
+    if (autoDrawAttempts < 5) {
+      if (autoDrawRetryTimer) clearTimeout(autoDrawRetryTimer);
+      autoDrawRetryTimer = setTimeout(() => tryAutoDraw(), 4000);
+    }
+  } finally {
+    autoDrawInFlight = false;
   }
 }
 
 /* ---------- Rendering ---------- */
-function switchView(view) {
-  if (view === 'admin' && !isAdmin) view = 'home';
-  currentView = view;
-  els.homeView.hidden = view !== 'home';
-  els.groupView.hidden = view !== 'group';
-  els.adminView.hidden = view !== 'admin';
-  for (const btn of [els.tabHome, els.tabGroup, els.tabAdmin]) {
-    btn.classList.toggle('is-active', btn.dataset.view === view);
-  }
-}
-
 function renderSchedule() {
   if (!eventData) {
     els.noEventNotice.hidden = false;
     els.noEventMsg.textContent = isAdmin
-      ? 'You are signed in as Admin. Click below to initialize the Christmas Friend event and set the login window, spin date, and gift meeting date.'
-      : 'The admin hasn’t published the Christmas Friend schedule yet. Check back soon!';
-    els.adminCreateEventBtn.hidden = !isAdmin;
+      ? 'Set the spin date and gift meeting date below to open the Christmas Friend draw.'
+      : 'Waiting for the admin to set the spin date and gift date.';
     els.eventHeroCard.hidden = true;
-    els.joinCard.hidden = true;
     els.spinRevealCard.hidden = true;
+    els.joinCard.hidden = true;
+    els.groupCard.hidden = true;
     return;
   }
 
   els.noEventNotice.hidden = true;
   els.eventHeroCard.hidden = false;
-  els.joinCard.hidden = false;
   els.spinRevealCard.hidden = false;
+  els.joinCard.hidden = false;
+  els.groupCard.hidden = false;
 
-  els.eventRoleTag.textContent = isAdmin ? 'Admin • Christmas Friend Event' : 'Christmas Friend Event';
-  els.eventTitleHeading.textContent = eventData.title || 'Christmas Friend';
-  const metaBits = [];
-  if (eventData.budget) metaBits.push(`Budget: ${eventData.budget}`);
-  if (eventData.venue) metaBits.push(`Venue: ${eventData.venue}`);
-  els.eventMetaLine.textContent = metaBits.join(' • ');
+  els.eventRoleTag.textContent = isAdmin ? 'Admin • Christmas Friend' : 'Christmas Friend';
+  els.eventTitleHeading.textContent = eventData.title || 'Christmas Friend 2026';
+  els.eventMetaLine.textContent = eventData.budget ? `Gift budget: ${eventData.budget}` : '';
   els.eventNoteBox.textContent = eventData.note || '';
   els.eventNoteBox.hidden = !eventData.note;
   els.downloadIcsBtn.hidden = !eventData.giftAt;
 
-  // Timeline 1: Login / Join window
-  const loginStart = toDate(eventData.loginWindowStart);
-  const loginEnd = toDate(eventData.loginWindowEnd);
-  const loginOpen = isLoginOpenNow();
-  els.cardLoginWindow.classList.toggle('is-open', loginOpen);
-  if (!loginStart && !loginEnd) {
-    els.tlLoginDate.textContent = 'Open anytime';
-    els.tlLoginStatus.textContent = 'Join is open';
-  } else if (loginStart && Date.now() < loginStart.getTime()) {
-    els.tlLoginDate.textContent = formatDateTime(loginStart);
-    els.tlLoginStatus.textContent = `Opens in ${formatCountdown(loginStart)}`;
-  } else if (loginEnd && Date.now() > loginEnd.getTime()) {
-    els.tlLoginDate.textContent = `Closed ${formatDateTime(loginEnd)}`;
-    els.tlLoginStatus.textContent = 'Login window closed';
-  } else {
-    els.tlLoginDate.textContent = loginEnd ? `Until ${formatDateTime(loginEnd)}` : 'Open now';
-    els.tlLoginStatus.textContent = loginEnd ? formatCountdown(loginEnd) : 'Join is open';
-  }
-
-  // Timeline 2: Spin & Reveal date
   const spinAt = toDate(eventData.spinAt);
-  const spinOpen = isSpinUnlockedNow();
-  els.cardSpinWindow.classList.toggle('is-open', Boolean(spinOpen && eventData.drawLocked));
+  const spinReached = isSpinTimeReachedNow();
+  els.cardSpinWindow.classList.toggle('is-open', spinReached);
   if (!spinAt) {
-    els.tlSpinDate.textContent = 'Open once drawn';
-    els.tlSpinStatus.textContent = eventData.drawLocked ? 'Ready to spin!' : 'Waiting for draw';
+    els.tlSpinDate.textContent = 'Not set';
+    els.tlSpinStatus.textContent = 'Waiting for admin';
   } else {
     els.tlSpinDate.textContent = formatDateTime(spinAt);
-    els.tlSpinStatus.textContent = spinOpen ? 'Spin unlocked!' : formatCountdown(spinAt);
+    els.tlSpinStatus.textContent = eventData.drawLocked
+      ? 'Matched! Spin ready'
+      : spinReached
+        ? 'Matching now…'
+        : formatCountdown(spinAt);
   }
 
-  // Timeline 3: Gift meeting date
   const giftAt = toDate(eventData.giftAt);
   if (!giftAt) {
-    els.tlGiftDate.textContent = 'To be announced';
-    els.tlGiftStatus.textContent = 'Check back soon';
+    els.tlGiftDate.textContent = 'Not set';
+    els.tlGiftStatus.textContent = 'Waiting for admin';
   } else {
     els.tlGiftDate.textContent = formatDateTime(giftAt);
     els.tlGiftStatus.textContent = formatCountdown(giftAt);
-  }
-}
-
-function renderJoinCard() {
-  if (!eventData || !currentUser) return;
-  const mine = participants.find((p) => p.uid === currentUser.uid);
-  const open = isLoginOpenNow();
-
-  if (mine) {
-    els.joinBadge.textContent = 'Joined ✓';
-    els.joinHeading.textContent = 'Your participant card';
-    els.joinSub.textContent = 'Update your name, private phone, or gift wishlist hint anytime.';
-    els.joinSubmitBtn.textContent = 'Update wishlist & details';
-    els.leaveEventBtn.hidden = Boolean(eventData.drawLocked && !isAdmin);
-    if (document.activeElement !== els.joinName) els.joinName.value = mine.displayName || '';
-    if (document.activeElement !== els.joinWishlist) els.joinWishlist.value = mine.wishlist || '';
-    els.joinSubmitBtn.disabled = false;
-  } else {
-    const canJoin = isAdmin || (open && !eventData.drawLocked);
-    els.joinBadge.textContent = eventData.drawLocked ? 'Draw locked' : (open || isAdmin ? 'Open' : 'Closed');
-    els.joinHeading.textContent = 'Join the draw';
-    els.joinSub.textContent = eventData.drawLocked && !isAdmin
-      ? 'The draw has already been completed and locked by the admin.'
-      : canJoin
-        ? 'Enter your name and gift wishlist hint to join this Christmas Friend event.'
-        : 'The login/join window is currently closed. Ask the admin if you need access.';
-    els.joinSubmitBtn.textContent = 'Join Christmas Friend';
-    els.leaveEventBtn.hidden = true;
-    els.joinSubmitBtn.disabled = !canJoin;
-    if (!els.joinName.value) els.joinName.value = currentUser.displayName || '';
   }
 }
 
@@ -781,7 +722,7 @@ function renderSpinReveal() {
   if (!eventData || !currentUser) return;
   const mine = participants.find((p) => p.uid === currentUser.uid);
   const spinAt = toDate(eventData.spinAt);
-  const spinUnlocked = isSpinUnlockedNow();
+  const spinReached = isSpinTimeReachedNow();
 
   els.spinError.hidden = true;
   els.copySlipWrap.hidden = true;
@@ -789,8 +730,22 @@ function renderSpinReveal() {
   els.reelCountdownNote.textContent = '';
 
   if (!mine) {
-    els.spinUnlockBadge.textContent = 'Join first';
-    els.reelLabel.textContent = 'Join the draw above to participate';
+    els.spinUnlockBadge.textContent = 'Join below';
+    els.reelLabel.textContent = spinReached && eventData.drawLocked
+      ? 'This draw is already locked'
+      : 'Join below to be included in the draw';
+    els.spinEnvelope.hidden = false;
+    els.reelWindow.hidden = true;
+    els.spinRevealBtn.hidden = true;
+    return;
+  }
+
+  if (!spinReached) {
+    els.spinUnlockBadge.textContent = 'Scheduled';
+    els.reelLabel.textContent = 'Auto-matching when spin time arrives';
+    els.reelCountdownNote.textContent = spinAt
+      ? `${formatDateTime(spinAt)} • ${formatCountdown(spinAt)}`
+      : 'Waiting for admin to set spin time.';
     els.spinEnvelope.hidden = false;
     els.reelWindow.hidden = true;
     els.spinRevealBtn.hidden = true;
@@ -798,65 +753,80 @@ function renderSpinReveal() {
   }
 
   if (!eventData.drawLocked) {
-    els.spinUnlockBadge.textContent = 'Waiting for draw';
-    els.reelLabel.textContent = 'Waiting for admin to run the draw';
-    els.reelCountdownNote.textContent = spinAt
-      ? `Scheduled spin unlock: ${formatDateTime(spinAt)} (${formatCountdown(spinAt)})`
-      : 'Once everyone joins, the admin will run the fair draw.';
+    els.spinUnlockBadge.textContent = participants.length < 2 ? 'Need 2+ friends' : 'Auto-matching…';
+    els.reelLabel.textContent = participants.length < 2
+      ? 'Waiting for at least 2 participants to join'
+      : 'Automatically matching everyone 1-to-1…';
     els.spinEnvelope.hidden = false;
     els.reelWindow.hidden = true;
     els.spinRevealBtn.hidden = true;
     return;
   }
 
-  if (!spinUnlocked && !isAdmin) {
-    els.spinUnlockBadge.textContent = 'Locked';
-    els.reelLabel.textContent = 'Your match is sealed until spin time';
-    els.reelCountdownNote.textContent = `Unlocks ${formatDateTime(spinAt)} • ${formatCountdown(spinAt)}`;
-    els.spinEnvelope.hidden = false;
-    els.reelWindow.hidden = true;
-    els.spinRevealBtn.hidden = true;
-    return;
-  }
-
-  // Unlocked!
-  els.spinUnlockBadge.textContent = spinUnlocked ? 'Unlocked' : 'Admin Preview';
+  els.spinUnlockBadge.textContent = 'Ready';
   const alreadyRevealed = Boolean(myAssignment?.revealedAt || myAssignmentRevealedLocal);
 
   if (alreadyRevealed && myAssignment) {
+    const liveRec = participants.find((p) => p.uid === myAssignment.receiverUid);
+    const recName = liveRec?.displayName || myAssignment.receiverName;
+    const recWish = liveRec ? (liveRec.wishlist || '') : (myAssignment.receiverWishlist || '');
     els.spinEnvelope.hidden = true;
     els.reelWindow.hidden = false;
     els.reelLabel.textContent = 'Your Christmas Friend is';
-    els.reelName.textContent = myAssignment.receiverName;
-    if (myAssignment.receiverWishlist) {
-      els.reelWish.textContent = `Wishlist hint: ${myAssignment.receiverWishlist}`;
+    els.reelName.textContent = recName;
+    if (recWish) {
+      els.reelWish.textContent = `Wishlist hint: ${recWish}`;
       els.reelWish.hidden = false;
     }
     const meet = eventData.giftAt ? `Gift meeting: ${formatDateTime(eventData.giftAt)}` : '';
-    const venue = eventData.venue ? ` • ${eventData.venue}` : '';
     const budget = eventData.budget ? ` • Budget: ${eventData.budget}` : '';
-    els.reelCountdownNote.textContent = `${meet}${venue}${budget}`.trim();
+    els.reelCountdownNote.textContent = `${meet}${budget}`.trim();
     els.slipCopySource.textContent =
-      `My Christmas Friend is ${myAssignment.receiverName}!` +
-      (myAssignment.receiverWishlist ? ` Wishlist: ${myAssignment.receiverWishlist}.` : '') +
-      (meet ? ` ${meet}${venue}${budget}.` : '');
+      `My Christmas Friend is ${recName}!` +
+      (recWish ? ` Wishlist: ${recWish}.` : '') +
+      (meet ? ` ${meet}${budget}.` : '');
     els.copySlipWrap.hidden = false;
     els.spinRevealBtn.hidden = true;
   } else {
     els.spinEnvelope.hidden = false;
     els.reelWindow.hidden = true;
-    els.reelLabel.textContent = 'Ready to spin!';
-    els.reelCountdownNote.textContent = 'Make sure nobody else is peeking, then tap below to reveal your match.';
+    els.reelLabel.textContent = 'Everyone is matched! Ready to reveal';
+    els.reelCountdownNote.textContent = 'Strictly private — only you can ever see your match.';
     els.spinRevealBtn.hidden = false;
     els.spinRevealBtn.disabled = !myAssignment;
   }
 }
 
+function renderJoinCard() {
+  if (!eventData || !currentUser) return;
+  const mine = participants.find((p) => p.uid === currentUser.uid);
+  const locked = Boolean(eventData.drawLocked || isSpinTimeReachedNow());
+
+  if (mine) {
+    els.joinBadge.textContent = 'Joined ✓';
+    els.joinHeading.textContent = 'Your entry';
+    els.joinSub.textContent = 'You can update your name or wishlist hint anytime.';
+    els.joinSubmitBtn.textContent = 'Update';
+    els.joinSubmitBtn.disabled = false;
+    els.leaveEventBtn.hidden = locked;
+    if (document.activeElement !== els.joinName) els.joinName.value = mine.displayName || '';
+    if (document.activeElement !== els.joinWishlist) els.joinWishlist.value = mine.wishlist || '';
+  } else {
+    els.joinBadge.textContent = locked ? 'Closed' : 'Open';
+    els.joinHeading.textContent = 'Join the draw';
+    els.joinSub.textContent = locked
+      ? 'Spin time has already passed and the draw is locked.'
+      : 'Join before spin time to be matched 1-to-1 with a random friend.';
+    els.joinSubmitBtn.textContent = 'Join now';
+    els.joinSubmitBtn.disabled = locked;
+    els.leaveEventBtn.hidden = true;
+    if (!els.joinName.value) els.joinName.value = (currentUser.displayName || '').trim();
+  }
+}
+
 function renderParticipantsList() {
-  els.groupCountBadge.textContent = String(participants.length);
   els.participantsCountPill.textContent = `${participants.length} joined`;
   els.participantsEmpty.hidden = participants.length > 0;
-
   els.participantsGrid.replaceChildren(
     ...participants.map((p) => {
       const li = document.createElement('li');
@@ -882,144 +852,35 @@ function renderParticipantsList() {
   );
 }
 
-function renderAdminForm() {
+function renderAdminCard() {
+  els.adminCard.hidden = !isAdmin;
   if (!isAdmin) return;
   if (!eventData) {
     if (!els.adminTitle.value) els.adminTitle.value = 'Christmas Friend 2026';
     if (!els.adminBudget.value) els.adminBudget.value = '₹500';
+    els.adminSpinAt.disabled = false;
     return;
   }
-  const active = document.activeElement;
-  if (!els.adminEventForm.contains(active)) {
+  if (!els.adminEventForm.contains(document.activeElement)) {
     els.adminTitle.value = eventData.title || '';
-    els.adminLoginStart.value = toLocalInputValue(eventData.loginWindowStart);
-    els.adminLoginEnd.value = toLocalInputValue(eventData.loginWindowEnd);
     els.adminSpinAt.value = toLocalInputValue(eventData.spinAt);
     els.adminGiftAt.value = toLocalInputValue(eventData.giftAt);
     els.adminBudget.value = eventData.budget || '';
-    els.adminVenue.value = eventData.venue || '';
     els.adminNote.value = eventData.note || '';
-    els.adminSingleCycle.checked = Boolean(eventData.singleCycle);
-    els.adminNoMutual.checked = Boolean(eventData.noMutualPairs || eventData.singleCycle);
   }
-  els.adminNoMutual.disabled = els.adminSingleCycle.checked;
-  els.adminMutualWrap.classList.toggle('is-disabled', els.adminSingleCycle.checked);
-  els.drawStatusPill.textContent = eventData.drawLocked ? 'Drawn & locked' : 'Not drawn';
-  els.adminResetDrawBtn.hidden = !eventData.drawLocked;
-  els.adminCsvBtn.hidden = adminAssignments.length === 0;
-}
-
-function renderAdminExclusions() {
-  if (!isAdmin) return;
-  const fill = (sel) => {
-    const prev = sel.value;
-    sel.replaceChildren();
-    if (!participants.length) {
-      sel.append(Object.assign(document.createElement('option'), { value: '', textContent: 'No participants yet' }));
-      return;
-    }
-    for (const p of participants) {
-      sel.append(Object.assign(document.createElement('option'), { value: p.uid, textContent: p.displayName }));
-    }
-    if (participants.some((p) => p.uid === prev)) sel.value = prev;
-  };
-  fill(els.exFrom);
-  fill(els.exTo);
-  if (participants.length >= 2 && els.exFrom.value === els.exTo.value) els.exTo.selectedIndex = 1;
-
-  const byUid = new Map(participants.map((p) => [p.uid, p.displayName]));
-  els.exList.replaceChildren(
-    ...exclusions.map((r) => {
-      const li = document.createElement('li');
-      li.className = 'rule-item';
-      const label = document.createElement('span');
-      const fromName = byUid.get(r.fromUid) || r.fromUid;
-      const toName = byUid.get(r.toUid) || r.toUid;
-      label.textContent = r.mutual ? `${fromName} ↔ ${toName} (both ways)` : `${fromName} → ${toName}`;
-      const rm = document.createElement('button');
-      rm.type = 'button'; rm.className = 'chip-remove'; rm.textContent = '×';
-      rm.setAttribute('aria-label', `Remove rule ${fromName} and ${toName}`);
-      rm.addEventListener('click', async () => {
-        try {
-          await deleteDoc(doc(db, 'events', DEFAULT_EVENT_ID, 'exclusions', r.id));
-          showToast('Exclusion removed.');
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, `events/${DEFAULT_EVENT_ID}/exclusions/${r.id}`);
-        }
-      });
-      li.append(label, rm);
-      return li;
-    })
-  );
-}
-
-function renderAdminTables() {
-  if (!isAdmin) return;
-  const byUid = new Map(participants.map((p) => [p.uid, p]));
-
-  els.adminPairsWrap.hidden = !adminPairsVisible;
-  els.adminTogglePairsBtn.textContent = adminPairsVisible ? 'Hide pairings' : 'Show pairings';
-  els.adminCsvBtn.hidden = adminAssignments.length === 0;
-
-  els.adminPairsBody.replaceChildren(
-    ...adminAssignments.map((a) => {
-      const tr = document.createElement('tr');
-      const td1 = document.createElement('td');
-      td1.textContent = byUid.get(a.giverUid)?.displayName || a.giverUid;
-      const td2 = document.createElement('td');
-      td2.textContent = a.receiverName;
-      const td3 = document.createElement('td');
-      td3.textContent = a.receiverWishlist || '—';
-      const td4 = document.createElement('td');
-      td4.textContent = a.revealedAt ? 'Yes' : 'Not yet';
-      tr.append(td1, td2, td3, td4);
-      return tr;
-    })
-  );
-
-  els.adminContactsBody.replaceChildren(
-    ...participants.map((p) => {
-      const priv = privateContacts.get(p.uid);
-      const tr = document.createElement('tr');
-      const td1 = document.createElement('td'); td1.textContent = p.displayName;
-      const td2 = document.createElement('td'); td2.textContent = priv?.email || '—';
-      const td3 = document.createElement('td'); td3.textContent = priv?.phone || '—';
-      const td4 = document.createElement('td'); td4.textContent = p.wishlist || '—';
-      const td5 = document.createElement('td');
-      const rmBtn = document.createElement('button');
-      rmBtn.type = 'button';
-      rmBtn.className = 'btn btn-quiet table-action-btn danger-link';
-      rmBtn.textContent = 'Remove';
-      rmBtn.addEventListener('click', async () => {
-        try {
-          const batch = writeBatch(db);
-          batch.delete(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', p.uid));
-          batch.delete(doc(db, 'events', DEFAULT_EVENT_ID, 'participants_private', p.uid));
-          await batch.commit();
-          showToast(`Removed ${p.displayName}.`);
-        } catch (err) {
-          handleFirestoreError(err, OperationType.DELETE, `events/${DEFAULT_EVENT_ID}/participants/${p.uid}`);
-        }
-      });
-      td5.append(rmBtn);
-      tr.append(td1, td2, td3, td4, td5);
-      return tr;
-    })
-  );
+  els.adminSpinAt.disabled = Boolean(eventData.drawLocked);
 }
 
 function renderAll() {
   if (!currentUser) return;
   renderSchedule();
-  renderJoinCard();
   renderSpinReveal();
+  renderJoinCard();
   renderParticipantsList();
-  renderAdminForm();
-  renderAdminExclusions();
-  renderAdminTables();
+  renderAdminCard();
 }
 
-/* ---------- Auth Actions ---------- */
+/* ---------- Actions ---------- */
 function showAuthFallback(msg) {
   els.authFallbackMsg.textContent = msg;
   els.authFallbackBox.hidden = false;
@@ -1029,14 +890,14 @@ els.signInGoogleBtn.addEventListener('click', async () => {
   showError(els.globalError, '');
   els.authFallbackBox.hidden = true;
   if (window.self !== window.top) {
-    showAuthFallback('Embedded preview blocks Google Sign-In popups. Open this page in a browser tab to sign in.');
+    showAuthFallback('Embedded preview blocks Google Sign-In popups. Open this page in a browser tab.');
   }
   try {
     await signInWithPopup(auth, googleProvider);
   } catch (err) {
     const code = err?.code || '';
     if (['auth/popup-blocked', 'auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/unauthorized-domain'].includes(code)) {
-      showAuthFallback(`Sign-in could not complete in this window (${code}). Open in a full browser tab and try again.`);
+      showAuthFallback(`Sign-in did not finish (${code}). Please open in a browser tab and try again.`);
     } else {
       showError(els.globalError, err?.message || 'Could not sign in with Google.');
     }
@@ -1059,25 +920,20 @@ els.signOutBtn.addEventListener('click', async () => {
   showToast('Signed out.');
 });
 
-/* ---------- Join / Leave Actions ---------- */
 els.joinForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!currentUser || !eventData) return;
   showError(els.joinError, '');
-
   const displayName = els.joinName.value.trim().slice(0, 80);
-  const phone = els.joinPhone.value.trim().slice(0, 40);
   const wishlist = els.joinWishlist.value.trim().slice(0, 300);
-  if (!displayName) return showError(els.joinError, 'Please enter your display name.');
+  if (!displayName) return showError(els.joinError, 'Please enter your name.');
 
-  const pubRef = doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid);
-  const privRef = doc(db, 'events', DEFAULT_EVENT_ID, 'participants_private', currentUser.uid);
+  const ref = doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid);
   const existing = participants.find((p) => p.uid === currentUser.uid);
 
   try {
-    const batch = writeBatch(db);
     if (!existing) {
-      batch.set(pubRef, {
+      await setDoc(ref, {
         uid: currentUser.uid,
         displayName,
         photoURL: sanitizePhotoUrl(currentUser.photoURL),
@@ -1086,33 +942,20 @@ els.joinForm.addEventListener('submit', async (e) => {
         joinedAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      batch.set(privRef, {
-        uid: currentUser.uid,
-        email: currentUser.email,
-        phone,
-        updatedAt: serverTimestamp()
-      });
+      showToast('You joined Christmas Friend!');
     } else {
-      batch.update(pubRef, {
+      await updateDoc(ref, {
         displayName,
         photoURL: sanitizePhotoUrl(currentUser.photoURL),
         wishlist,
         updatedAt: serverTimestamp()
       });
-      const privSnap = await getDoc(privRef);
-      if (privSnap.exists()) {
-        batch.update(privRef, { phone, updatedAt: serverTimestamp() });
-      } else {
-        batch.set(privRef, { uid: currentUser.uid, email: currentUser.email, phone, updatedAt: serverTimestamp() });
-      }
+      showToast('Updated!');
     }
-    await batch.commit();
-    showToast(existing ? 'Wishlist updated!' : 'You joined the Christmas Friend draw!');
   } catch (err) {
     showError(els.joinError, err?.message?.includes('permission')
-      ? 'Login/join window is currently closed or permission was denied.'
+      ? 'Draw is already closed or spin time has passed.'
       : err.message);
-    handleFirestoreError(err, OperationType.WRITE, `events/${DEFAULT_EVENT_ID}/participants/${currentUser.uid}`);
   }
 });
 
@@ -1121,15 +964,13 @@ els.leaveEventBtn.addEventListener('click', async () => {
   try {
     const batch = writeBatch(db);
     batch.delete(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid));
-    batch.delete(doc(db, 'events', DEFAULT_EVENT_ID, 'participants_private', currentUser.uid));
     await batch.commit();
     showToast('You left the draw.');
-  } catch (err) {
-    showError(els.joinError, 'Cannot leave after the draw is locked.');
+  } catch {
+    showError(els.joinError, 'Cannot leave once spin time has started.');
   }
 });
 
-/* ---------- Spin & Reveal ---------- */
 els.spinRevealBtn.addEventListener('click', async () => {
   if (!currentUser || !myAssignment) return;
   showError(els.spinError, '');
@@ -1149,248 +990,84 @@ els.spinRevealBtn.addEventListener('click', async () => {
 
   els.reelStage.classList.remove('is-spinning');
   els.reelStage.classList.add('is-landed');
-  myAssignmentRevealedLocal = true;
 
   try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', currentUser.uid), {
-      revealedAt: serverTimestamp()
-    });
-    batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid), {
-      hasRevealed: true,
-      updatedAt: serverTimestamp()
-    });
-    await batch.commit();
+    if (!myAssignment.revealedAt) {
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', currentUser.uid), {
+        revealedAt: serverTimestamp()
+      });
+      batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', currentUser.uid), {
+        hasRevealed: true,
+        updatedAt: serverTimestamp()
+      });
+      await batch.commit();
+    }
+    myAssignmentRevealedLocal = true;
+    burstConfetti();
   } catch (err) {
-    showError(els.spinError, err?.message?.includes('permission') ? 'Spin time has not opened yet.' : err.message);
-    myAssignmentRevealedLocal = false;
-    handleFirestoreError(err, OperationType.UPDATE, `events/${DEFAULT_EVENT_ID}/assignments/${currentUser.uid}`);
+    showError(els.spinError, err?.message?.includes('permission') ? 'Spin time has not arrived yet.' : err.message);
   }
 
-  burstConfetti();
   renderSpinReveal();
-});
-
-/* ---------- Admin Controls ---------- */
-els.adminCreateEventBtn.addEventListener('click', () => {
-  switchView('admin');
-  els.adminTitle.focus();
-});
-
-els.adminSingleCycle.addEventListener('change', () => {
-  const sc = els.adminSingleCycle.checked;
-  els.adminNoMutual.disabled = sc;
-  if (sc) els.adminNoMutual.checked = true;
-  els.adminMutualWrap.classList.toggle('is-disabled', sc);
 });
 
 els.adminEventForm.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!isAdmin) return;
+  if (!isAdmin || !currentUser) return;
   showError(els.adminSaveError, '');
 
   const title = els.adminTitle.value.trim().slice(0, 100);
-  if (!title) return showError(els.adminSaveError, 'Enter an event title.');
-
-  const loginWindowStart = fromLocalInputValue(els.adminLoginStart.value);
-  const loginWindowEnd = fromLocalInputValue(els.adminLoginEnd.value);
-  const spinAt = fromLocalInputValue(els.adminSpinAt.value);
+  const spinAt = eventData?.drawLocked ? eventData.spinAt : fromLocalInputValue(els.adminSpinAt.value);
   const giftAt = fromLocalInputValue(els.adminGiftAt.value);
 
-  if (loginWindowStart && loginWindowEnd && loginWindowStart.toMillis() > loginWindowEnd.toMillis()) {
-    return showError(els.adminSaveError, 'Login close time must be after login open time.');
+  if (!title) return showError(els.adminSaveError, 'Enter an event title.');
+  if (!spinAt || !giftAt) return showError(els.adminSaveError, 'Set both the spin date/time and gift meeting date/time.');
+  if (toDate(giftAt).getTime() < toDate(spinAt).getTime()) {
+    return showError(els.adminSaveError, 'Gift meeting date must be on or after the spin date.');
   }
-
-  const payload = {
-    title,
-    loginWindowStart,
-    loginWindowEnd,
-    spinAt,
-    giftAt,
-    budget: els.adminBudget.value.trim().slice(0, 60),
-    venue: els.adminVenue.value.trim().slice(0, 200),
-    note: els.adminNote.value.trim().slice(0, 500),
-    singleCycle: els.adminSingleCycle.checked,
-    noMutualPairs: els.adminSingleCycle.checked ? true : els.adminNoMutual.checked,
-    updatedAt: serverTimestamp()
-  };
 
   try {
     const ref = doc(db, 'events', DEFAULT_EVENT_ID);
+    const budget = els.adminBudget.value.trim().slice(0, 60);
+    const note = els.adminNote.value.trim().slice(0, 300);
+
     if (!eventData) {
       await setDoc(ref, {
-        ...payload,
+        title,
         ownerId: currentUser.uid,
+        spinAt,
+        giftAt,
+        budget,
+        note,
         drawLocked: false,
-        drawCompletedAt: null
+        drawCompletedAt: null,
+        updatedAt: serverTimestamp()
+      });
+    } else if (eventData.drawLocked) {
+      await updateDoc(ref, {
+        title,
+        giftAt,
+        budget,
+        note,
+        updatedAt: serverTimestamp()
       });
     } else {
-      await updateDoc(ref, payload);
+      await updateDoc(ref, {
+        title,
+        spinAt,
+        giftAt,
+        budget,
+        note,
+        updatedAt: serverTimestamp()
+      });
     }
-    showToast('Schedule & settings saved!');
+    showToast('Dates saved!');
   } catch (err) {
     showError(els.adminSaveError, err.message);
-    handleFirestoreError(err, OperationType.WRITE, `events/${DEFAULT_EVENT_ID}`);
   }
 });
 
-els.addExBtn.addEventListener('click', async () => {
-  if (!isAdmin || !eventData) return showToast('Save the event schedule first.');
-  const fromUid = els.exFrom.value;
-  const toUid = els.exTo.value;
-  if (!fromUid || !toUid || fromUid === toUid) {
-    return showError(els.adminDrawError, 'Choose two different participants for an exclusion.');
-  }
-  const exId = `${fromUid}_${toUid}`;
-  const exRef = doc(db, 'events', DEFAULT_EVENT_ID, 'exclusions', exId);
-  const existingRule = exclusions.find((r) => r.id === exId);
-  try {
-    if (existingRule) {
-      await updateDoc(exRef, {
-        mutual: els.exMutual.checked
-      });
-      showToast('Exclusion rule updated.');
-    } else {
-      await setDoc(exRef, {
-        fromUid,
-        toUid,
-        mutual: els.exMutual.checked,
-        createdAt: serverTimestamp()
-      });
-      showToast('Exclusion rule added.');
-    }
-    showError(els.adminDrawError, '');
-  } catch (err) {
-    showError(els.adminDrawError, err.message);
-    handleFirestoreError(err, existingRule ? OperationType.UPDATE : OperationType.CREATE, `events/${DEFAULT_EVENT_ID}/exclusions/${exId}`);
-  }
-});
-
-els.adminRunDrawBtn.addEventListener('click', async () => {
-  if (!isAdmin || !eventData) return;
-  showError(els.adminDrawError, '');
-  if (participants.length < 2) return showError(els.adminDrawError, 'Need at least 2 participants joined.');
-
-  const uids = participants.map((p) => p.uid);
-  const mappedEx = exclusions.map((r) => ({ from: r.fromUid, to: r.toUid, mutual: r.mutual }));
-
-  let draw;
-  try {
-    draw = ChristmasFriend.generateAssignments(uids, {
-      exclusions: mappedEx,
-      singleCycle: Boolean(eventData.singleCycle),
-      noMutualPairs: Boolean(eventData.singleCycle || eventData.noMutualPairs)
-    });
-  } catch (err) {
-    return showError(els.adminDrawError, err.message);
-  }
-
-  if (!REDUCED_MOTION?.matches) {
-    els.shuffleOverlay.hidden = false;
-    const names = participants.map((p) => p.displayName);
-    const t = setInterval(() => {
-      const a = names[Math.floor(Math.random() * names.length)];
-      const b = names[Math.floor(Math.random() * names.length)];
-      els.shuffleTicker.textContent = `${a} • ${b}`;
-    }, 90);
-    await new Promise((r) => setTimeout(r, 950));
-    clearInterval(t);
-    els.shuffleOverlay.hidden = true;
-  }
-
-  const byUid = new Map(participants.map((p) => [p.uid, p]));
-  try {
-    const batch = writeBatch(db);
-    const nextGivers = new Set(draw.pairs.map((pair) => pair.giver));
-    // Delete only assignments for givers no longer in the draw; overwrite continuing givers via set
-    for (const oldA of adminAssignments) {
-      if (!nextGivers.has(oldA.id)) {
-        batch.delete(doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', oldA.id));
-      }
-    }
-    for (const pair of draw.pairs) {
-      const rec = byUid.get(pair.receiver);
-      batch.set(doc(db, 'events', DEFAULT_EVENT_ID, 'assignments', pair.giver), {
-        giverUid: pair.giver,
-        receiverUid: pair.receiver,
-        receiverName: rec?.displayName || 'Friend',
-        receiverWishlist: rec?.wishlist || '',
-        assignedAt: serverTimestamp(),
-        revealedAt: null
-      });
-      batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', pair.giver), {
-        hasRevealed: false,
-        updatedAt: serverTimestamp()
-      });
-    }
-    batch.update(doc(db, 'events', DEFAULT_EVENT_ID), {
-      drawLocked: true,
-      drawCompletedAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    await batch.commit();
-    myAssignmentRevealedLocal = false;
-    burstConfetti();
-    showToast('Draw complete! Matches will unlock at your Spin Date.');
-  } catch (err) {
-    showError(els.adminDrawError, err.message);
-    handleFirestoreError(err, OperationType.WRITE, `events/${DEFAULT_EVENT_ID}/assignments`);
-  }
-});
-
-els.adminResetDrawBtn.addEventListener('click', async () => {
-  if (!isAdmin || !eventData) return;
-  try {
-    const snap = await getDocs(collection(db, 'events', DEFAULT_EVENT_ID, 'assignments'));
-    const batch = writeBatch(db);
-    snap.forEach((d) => batch.delete(d.ref));
-    for (const p of participants) {
-      batch.update(doc(db, 'events', DEFAULT_EVENT_ID, 'participants', p.uid), {
-        hasRevealed: false,
-        updatedAt: serverTimestamp()
-      });
-    }
-    batch.update(doc(db, 'events', DEFAULT_EVENT_ID), {
-      drawLocked: false,
-      drawCompletedAt: null,
-      updatedAt: serverTimestamp()
-    });
-    await batch.commit();
-    myAssignmentRevealedLocal = false;
-    showToast('Draw reset.');
-  } catch (err) {
-    showError(els.adminDrawError, err.message);
-    handleFirestoreError(err, OperationType.DELETE, `events/${DEFAULT_EVENT_ID}/assignments`);
-  }
-});
-
-els.adminTogglePairsBtn.addEventListener('click', () => {
-  adminPairsVisible = !adminPairsVisible;
-  renderAdminTables();
-});
-
-els.adminCsvBtn.addEventListener('click', () => {
-  const byUid = new Map(participants.map((p) => [p.uid, p]));
-  const esc = (v) => {
-    const s = String(v ?? '');
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  const rows = [['Giver', 'Christmas Friend', 'Wishlist', 'Revealed']];
-  for (const a of adminAssignments) {
-    rows.push([
-      esc(byUid.get(a.giverUid)?.displayName || a.giverUid),
-      esc(a.receiverName),
-      esc(a.receiverWishlist || ''),
-      esc(a.revealedAt ? 'Yes' : 'No')
-    ]);
-  }
-  downloadFile('christmas-friend-pairings.csv', rows.map((r) => r.join(',')).join('\n'), 'text/csv;charset=utf-8');
-});
-
-/* ---------- UI Tabs, Settings & ICS ---------- */
-for (const btn of [els.tabHome, els.tabGroup, els.tabAdmin]) {
-  btn.addEventListener('click', () => switchView(btn.dataset.view));
-}
 els.downloadIcsBtn.addEventListener('click', downloadEventIcs);
 
 els.settingsBtn.addEventListener('click', () => {
@@ -1408,50 +1085,51 @@ els.snowToggle.addEventListener('change', () => {
 });
 REDUCED_MOTION?.addEventListener?.('change', syncSnow);
 
-/* ---------- Live Auth Gate & Timer Tick ---------- */
-onAuthStateChanged(auth, async (user) => {
+/* ---------- Auth State (instant UI switch!) ---------- */
+onAuthStateChanged(auth, (user) => {
   els.loadingView.hidden = true;
+  showError(els.globalError, '');
   currentUser = user;
   isAdmin = isAdminUser(user);
   myAssignmentRevealedLocal = false;
+  autoDrawAttemptedForSpin = null;
 
   if (!user) {
     clearListeners();
     eventData = null;
     participants = [];
-    adminAssignments = [];
     myAssignment = null;
     els.authGateView.hidden = false;
-    els.tabsWrap.hidden = true;
+    els.appView.hidden = true;
     els.headerAuthBtn.hidden = true;
-    els.homeView.hidden = true;
-    els.groupView.hidden = true;
-    els.adminView.hidden = true;
     return;
   }
 
+  // Immediately transition past login screen (never block on Firestore!)
   els.authGateView.hidden = true;
-  els.tabsWrap.hidden = false;
+  els.appView.hidden = false;
   els.headerAuthBtn.hidden = false;
   els.headerAvatar.textContent = getInitials(user.displayName || user.email);
-  els.headerUserLabel.textContent = (user.displayName || user.email?.split('@')[0] || 'Account').split(' ')[0];
-  els.tabAdmin.hidden = !isAdmin;
-  switchView(currentView === 'admin' && !isAdmin ? 'home' : currentView);
+  els.headerUserLabel.textContent = (user.displayName || user.email?.split('@')[0] || 'Account').trim().split(/\s+/)[0];
+  renderAdminCard();
 
-  await syncUserProfile(user);
+  syncUserProfile(user);
   startDataListeners();
 });
 
-// Keep countdown timers & spin-unlock check fresh every second
-let lastUnlockedState = false;
+// Update countdowns and trigger automated draw right at spinAt
+let lastSpinState = false;
 setInterval(() => {
   if (!currentUser || !eventData) return;
   renderSchedule();
-  const nowUnlocked = isSpinUnlockedNow();
-  if (nowUnlocked && !lastUnlockedState && eventData.drawLocked) {
+  renderSpinReveal();
+  renderJoinCard();
+  const reached = isSpinTimeReachedNow();
+  if (reached && !lastSpinState) {
     attachAssignmentListener();
+    tryAutoDraw();
   }
-  lastUnlockedState = nowUnlocked;
+  lastSpinState = reached;
 }, 1000);
 
 applyTheme(getStoredTheme());

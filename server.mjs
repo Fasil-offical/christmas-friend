@@ -2,10 +2,26 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { initializeApp, getApps } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { generateAssignments, verifyAssignments } from './christmas-friend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.join(__dirname, 'dist');
 const port = Number(process.env.PORT || 8080);
+const DEFAULT_EVENT_ID = 'main';
+
+const firebaseConfig = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')
+);
+
+const adminApp = getApps().length
+  ? getApps()[0]
+  : initializeApp({ projectId: firebaseConfig.projectId });
+
+const adminAuth = getAuth(adminApp);
+const adminDb = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -22,16 +38,138 @@ const MIME = {
   '.woff2': 'font/woff2'
 };
 
-const server = http.createServer((req, res) => {
+function sendJson(res, status, payload) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(JSON.stringify(payload));
+}
+
+async function handleAutoDraw(req, res) {
+  const authHeader = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  if (!match) {
+    return sendJson(res, 401, { error: 'Missing Authorization Bearer token.' });
+  }
+
+  let decoded;
+  try {
+    decoded = await adminAuth.verifyIdToken(match[1]);
+  } catch {
+    return sendJson(res, 401, { error: 'Invalid or expired sign-in token.' });
+  }
+
+  if (decoded.email_verified !== true) {
+    return sendJson(res, 403, { error: 'Verified email required.' });
+  }
+
+  try {
+    const result = await adminDb.runTransaction(async (tx) => {
+      const eventRef = adminDb.collection('events').doc(DEFAULT_EVENT_ID);
+      const eventSnap = await tx.get(eventRef);
+      if (!eventSnap.exists) {
+        return { code: 404, body: { status: 'no_event' } };
+      }
+
+      const ev = eventSnap.data();
+      if (ev.drawLocked === true) {
+        return { code: 200, body: { status: 'already_drawn' } };
+      }
+
+      const spinAt = ev.spinAt?.toDate ? ev.spinAt.toDate() : null;
+      if (!spinAt || Date.now() < spinAt.getTime()) {
+        return {
+          code: 409,
+          body: { status: 'not_yet_open', spinAt: spinAt ? spinAt.toISOString() : null }
+        };
+      }
+
+      const participantsSnap = await tx.get(eventRef.collection('participants'));
+      const participants = participantsSnap.docs.map((d) => ({ ...d.data(), uid: d.id }));
+      const isParticipant = participants.some((p) => p.uid === decoded.uid);
+      const isAdminCaller = decoded.email === 'fasildeathshot@gmail.com' && decoded.email_verified === true;
+      if (!isParticipant && !isAdminCaller) {
+        return { code: 403, body: { error: 'Only joined participants or the admin can trigger the draw.' } };
+      }
+      if (participants.length < 2) {
+        return {
+          code: 409,
+          body: { status: 'need_more_participants', count: participants.length }
+        };
+      }
+      if (participants.length > 450) {
+        return {
+          code: 409,
+          body: { error: 'Too many participants for a single atomic draw transaction (max 450).' }
+        };
+      }
+
+      const uids = participants.map((p) => p.uid);
+      const byUid = new Map(participants.map((p) => [p.uid, p]));
+      const useLoop = uids.length >= 3;
+
+      const draw = generateAssignments(uids, {
+        singleCycle: useLoop,
+        noMutualPairs: useLoop
+      });
+
+      const check = verifyAssignments(uids, draw.pairs, {
+        singleCycle: useLoop,
+        noMutualPairs: useLoop
+      });
+      if (!check.valid) {
+        throw new Error(`Bijection verification failed: ${check.errors.join(', ')}`);
+      }
+
+      const nowTs = FieldValue.serverTimestamp();
+      // Write strictly private assignments; never log or return pairings.
+      for (const pair of draw.pairs) {
+        const rec = byUid.get(pair.receiver);
+        const aRef = eventRef.collection('assignments').doc(pair.giver);
+        tx.set(aRef, {
+          giverUid: pair.giver,
+          receiverUid: pair.receiver,
+          receiverName: String(rec?.displayName || 'Friend').slice(0, 80),
+          receiverWishlist: String(rec?.wishlist || '').slice(0, 300),
+          assignedAt: nowTs,
+          revealedAt: null
+        });
+      }
+
+      tx.update(eventRef, {
+        drawLocked: true,
+        drawCompletedAt: nowTs,
+        updatedAt: nowTs
+      });
+
+      return { code: 200, body: { status: 'drawn', count: uids.length } };
+    });
+
+    return sendJson(res, result.code, result.body);
+  } catch (err) {
+    console.error('Auto-draw transaction error:', err?.message || err);
+    return sendJson(res, 500, { error: 'Could not complete automated draw. Please try again.' });
+  }
+}
+
+const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
+
   if (urlPath === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain' });
     res.end('ok');
     return;
   }
 
+  if (urlPath === '/api/auto-draw' && req.method === 'POST') {
+    await handleAutoDraw(req, res);
+    return;
+  }
+
   let filePath = path.join(distDir, path.normalize(urlPath === '/' ? '/index.html' : urlPath));
-  if (!filePath.startsWith(distDir)) {
+  if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;

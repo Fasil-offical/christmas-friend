@@ -1,22 +1,18 @@
 rules_version = '2';
 
 // Assumed Data Model:
-//   users/{userId} -> uid (string, == userId, immutable), displayName (non-blank string 1..80), photoURL (optional https URL <= 2048), updatedAt (request.time)
+//   users/{userId} -> uid (string, == userId, immutable), displayName (non-blank 1..80), photoURL (optional https <= 2048), updatedAt (request.time)
 //   users_private/{userId} -> uid (string, == userId, immutable), email (valid email <= 320), role ('user'|'admin', immutable for non-admin), lastLoginAt (request.time), updatedAt (request.time)
-//   events/{eventId} -> title (1..100), ownerId (immutable), loginWindowStart (timestamp|null), loginWindowEnd (timestamp|null, >= start), spinAt (timestamp|null), giftAt (timestamp|null), venue (0..200), budget (0..60), note (0..500), singleCycle (bool), noMutualPairs (bool), drawLocked (bool), drawCompletedAt (timestamp|null), updatedAt (request.time)
-//   events/{eventId}/participants/{uid} -> uid (== docId, immutable), displayName (non-blank string 1..80), photoURL (optional https URL <= 2048), wishlist (0..300), hasRevealed (bool, monotonic false->true atomically paired with assignment.revealedAt), joinedAt (request.time, immutable), updatedAt (request.time)
-//   events/{eventId}/participants_private/{uid} -> uid (== docId, immutable), email (valid email <= 320), phone (0..40), updatedAt (request.time)
-//   events/{eventId}/exclusions/{exclusionId} -> fromUid (1..128), toUid (1..128, != fromUid), mutual (bool), createdAt (request.time, immutable)
-//   events/{eventId}/assignments/{giverUid} -> giverUid (== docId, immutable), receiverUid (1..128, != giverUid), receiverName (1..80), receiverWishlist (0..300), assignedAt (request.time on create, immutable for non-admin), revealedAt (write-once request.time for non-admin, atomically paired with participant.hasRevealed)
+//   events/{eventId} -> title (1..100), ownerId (immutable), spinAt (timestamp), giftAt (timestamp >= spinAt), budget (0..60), note (0..300), drawLocked (bool, set true ONLY by server Admin SDK), drawCompletedAt (timestamp|null, server only), updatedAt (request.time)
+//   events/{eventId}/participants/{uid} -> uid (== docId, immutable), displayName (non-blank 1..80), photoURL (optional https <= 2048), wishlist (0..300), hasRevealed (bool, monotonic false->true), joinedAt (request.time, immutable), updatedAt (request.time)
+//   events/{eventId}/assignments/{giverUid} -> SERVER-CREATED ONLY via Admin SDK transaction at spinAt; giverUid (== docId, immutable), receiverUid (1..128, != giverUid), receiverName (1..80), receiverWishlist (0..300), assignedAt (timestamp, immutable), revealedAt (write-once request.time)
 //
 // Access Matrix:
 //   users/{userId} -> get: owner or admin; list: admin; create/update: owner; delete: owner or admin
-//   users_private/{userId} -> get: owner or admin; list: admin; create: admin or owner (role == 'user', verified email); update: admin or owner (uid immutable for all; email & role immutable for non-admin); delete: owner or admin
-//   events/{eventId} -> get: any signed-in user (open group event metadata; do not store private addresses/links if invite-only); list: admin only; create/update/delete: admin only
-//   events/{eventId}/participants/{uid} -> get/list: any signed-in user; create: admin or owner (verified email, !drawLocked, login window open, hasRevealed == false, paired participants_private existsAfter); update: admin or owner (uid, joinedAt immutable, hasRevealed monotonic & atomically paired with assignment.revealedAt == request.time); delete: admin or owner when !drawLocked (paired delete with participants_private)
-//   events/{eventId}/participants_private/{uid} -> get: owner or admin; list: admin; create: admin or owner (verified email, !drawLocked, login window open, paired participant existsAfter); update: admin or owner (uid, email immutable); delete: admin or owner when !drawLocked (paired delete with participant)
-//   events/{eventId}/exclusions/{exclusionId} -> get/list/create/update/delete: admin only (createdAt immutable, parent event must exist)
-//   events/{eventId}/assignments/{giverUid} -> get: admin or (owner when drawLocked and spinAt unlocked); list: admin only; create/delete: admin only (parent event must exist, revealedAt null on create); update: admin (for re-draws/sync) or owner (write-once revealedAt == request.time, atomically paired with participant.hasRevealed == true, when drawLocked & spinAt unlocked)
+//   users_private/{userId} -> get: owner or admin; list: admin; create: owner (role == 'user' or admin verified email); update: owner (uid, email, role immutable); delete: owner or admin
+//   events/{eventId} -> get: verified signed-in user; list: admin; create: admin (drawLocked == false, drawCompletedAt == null); update: admin (cannot modify drawLocked or drawCompletedAt); delete: admin while !drawLocked
+//   events/{eventId}/participants/{uid} -> get/list: verified signed-in user (no email/phone PII); create: owner while !drawLocked && request.time < spinAt; update: owner (displayName, photoURL, wishlist, monotonic hasRevealed atomically paired with assignments.revealedAt); delete: owner while !drawLocked && request.time < spinAt
+//   events/{eventId}/assignments/{giverUid} -> get: OWNER ONLY (NO admin!) after drawLocked && request.time >= spinAt && participant exists; list: FALSE (nobody, not even admin!); create: FALSE (Admin SDK server only!); update: OWNER ONLY setting write-once revealedAt == request.time paired atomically with participants.hasRevealed == true; delete: FALSE
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -25,14 +21,16 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVerifiedUser() {
+      return isAuthenticated() && request.auth.token.email_verified == true;
+    }
+
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isVerifiedUser() && request.auth.uid == userId;
     }
 
     function isAdmin() {
-      return isAuthenticated()
-        && request.auth.token.email == 'fasildeathshot@gmail.com'
-        && request.auth.token.email_verified == true;
+      return isVerifiedUser() && request.auth.token.email == 'fasildeathshot@gmail.com';
     }
 
     function hasRequiredFields(data, fields) {
@@ -76,19 +74,8 @@ service cloud.firestore {
       return /databases/$(database)/documents/events/$(eventId)/participants/$(uid);
     }
 
-    function participantPrivatePath(eventId, uid) {
-      return /databases/$(database)/documents/events/$(eventId)/participants_private/$(uid);
-    }
-
     function assignmentPath(eventId, uid) {
       return /databases/$(database)/documents/events/$(eventId)/assignments/$(uid);
-    }
-
-    function isLoginWindowOpen(eventId) {
-      let ev = get(eventPath(eventId)).data;
-      let afterStart = !('loginWindowStart' in ev) || ev.loginWindowStart == null || request.time >= ev.loginWindowStart;
-      let beforeEnd = !('loginWindowEnd' in ev) || ev.loginWindowEnd == null || request.time <= ev.loginWindowEnd;
-      return afterStart && beforeEnd;
     }
 
     function isDrawLocked(eventId) {
@@ -99,15 +86,9 @@ service cloud.firestore {
       return get(eventPath(eventId)).data.drawLocked == false;
     }
 
-    function isSpinUnlocked(eventId) {
+    function isSpinTimeReached(eventId) {
       let ev = get(eventPath(eventId)).data;
-      return !('spinAt' in ev) || ev.spinAt == null || request.time >= ev.spinAt;
-    }
-
-    function isValidLoginWindow(data) {
-      let start = data.get('loginWindowStart', null);
-      let end = data.get('loginWindowEnd', null);
-      return start == null || end == null || end >= start;
+      return ev.spinAt is timestamp && request.time >= ev.spinAt;
     }
 
     function isValidUserPublic(data) {
@@ -130,24 +111,15 @@ service cloud.firestore {
     }
 
     function isValidEvent(data) {
-      return hasRequiredFields(data, ['title', 'ownerId', 'singleCycle', 'noMutualPairs', 'drawLocked', 'updatedAt'])
-        && hasOnlyAllowedFields(data, [
-          'title', 'ownerId', 'loginWindowStart', 'loginWindowEnd',
-          'spinAt', 'giftAt', 'venue', 'budget', 'note',
-          'singleCycle', 'noMutualPairs', 'drawLocked', 'drawCompletedAt', 'updatedAt'
-        ])
+      return hasRequiredFields(data, ['title', 'ownerId', 'spinAt', 'giftAt', 'drawLocked', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['title', 'ownerId', 'spinAt', 'giftAt', 'budget', 'note', 'drawLocked', 'drawCompletedAt', 'updatedAt'])
         && isNonBlankString(data.title, 100)
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
-        && (!('loginWindowStart' in data) || isOptionalTimestamp(data.loginWindowStart))
-        && (!('loginWindowEnd' in data) || isOptionalTimestamp(data.loginWindowEnd))
-        && isValidLoginWindow(data)
-        && (!('spinAt' in data) || isOptionalTimestamp(data.spinAt))
-        && (!('giftAt' in data) || isOptionalTimestamp(data.giftAt))
-        && (!('venue' in data) || (data.venue is string && data.venue.size() <= 200))
+        && data.spinAt is timestamp
+        && data.giftAt is timestamp
+        && data.giftAt >= data.spinAt
         && (!('budget' in data) || (data.budget is string && data.budget.size() <= 60))
-        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
-        && data.singleCycle is bool
-        && data.noMutualPairs is bool
+        && (!('note' in data) || (data.note is string && data.note.size() <= 300))
         && data.drawLocked is bool
         && (!('drawCompletedAt' in data) || isOptionalTimestamp(data.drawCompletedAt))
         && data.updatedAt is timestamp;
@@ -165,25 +137,6 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidParticipantPrivate(data) {
-      return hasRequiredFields(data, ['uid', 'email', 'phone', 'updatedAt'])
-        && hasOnlyAllowedFields(data, ['uid', 'email', 'phone', 'updatedAt'])
-        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
-        && isValidEmail(data.email)
-        && data.phone is string && data.phone.size() <= 40
-        && data.updatedAt is timestamp;
-    }
-
-    function isValidExclusion(data) {
-      return hasRequiredFields(data, ['fromUid', 'toUid', 'mutual', 'createdAt'])
-        && hasOnlyAllowedFields(data, ['fromUid', 'toUid', 'mutual', 'createdAt'])
-        && data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128
-        && data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128
-        && data.fromUid != data.toUid
-        && data.mutual is bool
-        && data.createdAt is timestamp;
-    }
-
     function isValidAssignment(data) {
       return hasRequiredFields(data, ['giverUid', 'receiverUid', 'receiverName', 'receiverWishlist', 'assignedAt'])
         && hasOnlyAllowedFields(data, ['giverUid', 'receiverUid', 'receiverName', 'receiverWishlist', 'assignedAt', 'revealedAt'])
@@ -196,7 +149,7 @@ service cloud.firestore {
         && (!('revealedAt' in data) || isOptionalTimestamp(data.revealedAt));
     }
 
-    // PII-free user profiles (owner/admin readable only)
+    // PII-free user profiles (owner/admin readable)
     match /users/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
@@ -211,31 +164,28 @@ service cloud.firestore {
       allow delete: if isOwner(userId) || isAdmin();
     }
 
-    // Private user metadata (email, role, login timestamps)
+    // Private user metadata (email, role, login timestamps; owner-written only)
     match /users_private/{userId} {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isValidUserPrivate(request.resource.data)
+      allow create: if isOwner(userId)
+        && isValidUserPrivate(request.resource.data)
         && request.resource.data.uid == userId
+        && request.resource.data.email == request.auth.token.email
         && request.resource.data.lastLoginAt == request.time
         && request.resource.data.updatedAt == request.time
-        && (isAdmin()
-          || (isOwner(userId)
-            && request.resource.data.role == 'user'
-            && request.auth.token.email_verified == true
-            && request.resource.data.email == request.auth.token.email));
-      allow update: if isValidUserPrivate(request.resource.data)
-        && areImmutableFieldsUnchanged(['uid'])
+        && (request.resource.data.role == 'user' || isAdmin());
+      allow update: if isOwner(userId)
+        && isValidUserPrivate(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'email', 'role'])
         && request.resource.data.lastLoginAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && (isAdmin()
-          || (isOwner(userId) && areImmutableFieldsUnchanged(['email', 'role'])));
+        && request.resource.data.updatedAt == request.time;
       allow delete: if isOwner(userId) || isAdmin();
     }
 
-    // Christmas Friend event config & schedule (no owner email exposed)
+    // Event schedule (admin sets spinAt & giftAt; drawLocked flipped ONLY by Admin SDK server)
     match /events/{eventId} {
-      allow get: if isAuthenticated();
+      allow get: if isVerifiedUser();
       allow list: if isAdmin();
       allow create: if isAdmin()
         && isValidEvent(request.resource.data)
@@ -245,112 +195,64 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow update: if isAdmin()
         && isValidEvent(request.resource.data)
-        && areImmutableFieldsUnchanged(['ownerId'])
-        && request.resource.data.updatedAt == request.time;
-      allow delete: if isAdmin();
+        && areImmutableFieldsUnchanged(['ownerId', 'drawLocked', 'drawCompletedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (resource.data.drawLocked == false
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'giftAt', 'budget', 'note', 'updatedAt']));
+      allow delete: if isAdmin() && resource.data.drawLocked == false;
 
-      // PII-free participants list visible to signed-in members
+      // PII-free participants list (domain = codomain)
       match /participants/{uid} {
-        allow get, list: if isAuthenticated();
-        allow create: if isValidParticipant(request.resource.data)
+        allow get, list: if isVerifiedUser();
+        allow create: if isOwner(uid)
+          && isValidParticipant(request.resource.data)
           && request.resource.data.uid == uid
           && request.resource.data.hasRevealed == false
           && request.resource.data.joinedAt == request.time
           && request.resource.data.updatedAt == request.time
           && exists(eventPath(eventId))
-          && (isAdmin()
-            || (isOwner(uid)
-              && request.auth.token.email_verified == true
-              && isDrawOpen(eventId)
-              && isLoginWindowOpen(eventId)
-              && existsAfter(participantPrivatePath(eventId, uid))));
-        allow update: if isValidParticipant(request.resource.data)
+          && isDrawOpen(eventId)
+          && !isSpinTimeReached(eventId);
+        allow update: if isOwner(uid)
+          && isValidParticipant(request.resource.data)
           && areImmutableFieldsUnchanged(['uid', 'joinedAt'])
           && request.resource.data.updatedAt == request.time
-          && (isAdmin()
-            || (isOwner(uid)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'wishlist', 'hasRevealed', 'updatedAt'])
-              && (resource.data.hasRevealed == false || request.resource.data.hasRevealed == true)
-              && (request.resource.data.hasRevealed == resource.data.hasRevealed
-                || (exists(eventPath(eventId))
-                  && isDrawLocked(eventId)
-                  && isSpinUnlocked(eventId)
-                  && exists(assignmentPath(eventId, uid))
-                  && getAfter(assignmentPath(eventId, uid)).data.revealedAt == request.time))));
-        allow delete: if isAdmin()
-          || (isOwner(uid)
-            && exists(eventPath(eventId))
-            && isDrawOpen(eventId)
-            && !existsAfter(participantPrivatePath(eventId, uid)));
-      }
-
-      // PII-separated participant contact info (email / phone)
-      match /participants_private/{uid} {
-        allow get: if isOwner(uid) || isAdmin();
-        allow list: if isAdmin();
-        allow create: if isValidParticipantPrivate(request.resource.data)
-          && request.resource.data.uid == uid
-          && request.resource.data.updatedAt == request.time
-          && exists(eventPath(eventId))
-          && existsAfter(participantPath(eventId, uid))
-          && (isAdmin()
-            || (isOwner(uid)
-              && isDrawOpen(eventId)
-              && isLoginWindowOpen(eventId)
-              && request.auth.token.email_verified == true
-              && request.resource.data.email == request.auth.token.email));
-        allow update: if isValidParticipantPrivate(request.resource.data)
-          && areImmutableFieldsUnchanged(['uid'])
-          && request.resource.data.updatedAt == request.time
-          && (isAdmin() || (isOwner(uid) && areImmutableFieldsUnchanged(['email'])));
-        allow delete: if isAdmin()
-          || (isOwner(uid)
-            && exists(eventPath(eventId))
-            && isDrawOpen(eventId)
-            && !existsAfter(participantPath(eventId, uid)));
-      }
-
-      // Admin-only exclusions
-      match /exclusions/{exclusionId} {
-        allow get, list: if isAdmin();
-        allow create: if isAdmin()
-          && exists(eventPath(eventId))
-          && isValidExclusion(request.resource.data)
-          && exists(participantPath(eventId, request.resource.data.fromUid))
-          && exists(participantPath(eventId, request.resource.data.toUid))
-          && request.resource.data.createdAt == request.time;
-        allow update: if isAdmin()
-          && isValidExclusion(request.resource.data)
-          && areImmutableFieldsUnchanged(['createdAt']);
-        allow delete: if isAdmin();
-      }
-
-      // Secret assignments: readable by giver ONLY after drawLocked and event.spinAt (always readable/rewritable by admin)
-      match /assignments/{giverUid} {
-        allow get: if isAdmin()
-          || (isOwner(giverUid) && exists(eventPath(eventId)) && isDrawLocked(eventId) && isSpinUnlocked(eventId));
-        allow list: if isAdmin();
-        allow create: if isAdmin()
-          && exists(eventPath(eventId))
-          && isValidAssignment(request.resource.data)
-          && request.resource.data.giverUid == giverUid
-          && exists(participantPath(eventId, giverUid))
-          && exists(participantPath(eventId, request.resource.data.receiverUid))
-          && request.resource.data.assignedAt == request.time
-          && (!('revealedAt' in request.resource.data) || request.resource.data.revealedAt == null);
-        allow update: if isValidAssignment(request.resource.data)
-          && request.resource.data.giverUid == giverUid
-          && (isAdmin()
-            || (isOwner(giverUid)
-              && areImmutableFieldsUnchanged(['giverUid', 'receiverUid', 'receiverName', 'receiverWishlist', 'assignedAt'])
-              && exists(eventPath(eventId))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL', 'wishlist', 'hasRevealed', 'updatedAt'])
+          && (resource.data.hasRevealed == false || request.resource.data.hasRevealed == true)
+          && (request.resource.data.hasRevealed == resource.data.hasRevealed
+            || (exists(eventPath(eventId))
               && isDrawLocked(eventId)
-              && isSpinUnlocked(eventId)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revealedAt'])
-              && (!('revealedAt' in resource.data) || resource.data.revealedAt == null)
-              && request.resource.data.revealedAt == request.time
-              && getAfter(participantPath(eventId, giverUid)).data.hasRevealed == true));
-        allow delete: if isAdmin();
+              && isSpinTimeReached(eventId)
+              && exists(assignmentPath(eventId, uid))
+              && existsAfter(assignmentPath(eventId, uid))
+              && getAfter(assignmentPath(eventId, uid)).data.revealedAt == request.time));
+        allow delete: if isOwner(uid)
+          && exists(eventPath(eventId))
+          && isDrawOpen(eventId)
+          && !isSpinTimeReached(eventId);
+      }
+
+      // Secret assignments: SERVER-CREATED ONLY; readable/updatable ONLY by giverUid (NOT even admin!)
+      match /assignments/{giverUid} {
+        allow get: if isOwner(giverUid)
+          && exists(eventPath(eventId))
+          && isDrawLocked(eventId)
+          && isSpinTimeReached(eventId)
+          && exists(participantPath(eventId, giverUid));
+        allow list: if false;
+        allow create: if false;
+        allow update: if isOwner(giverUid)
+          && isValidAssignment(request.resource.data)
+          && areImmutableFieldsUnchanged(['giverUid', 'receiverUid', 'receiverName', 'receiverWishlist', 'assignedAt'])
+          && exists(eventPath(eventId))
+          && isDrawLocked(eventId)
+          && isSpinTimeReached(eventId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revealedAt'])
+          && (!('revealedAt' in resource.data) || resource.data.revealedAt == null)
+          && request.resource.data.revealedAt == request.time
+          && existsAfter(participantPath(eventId, giverUid))
+          && getAfter(participantPath(eventId, giverUid)).data.hasRevealed == true;
+        allow delete: if false;
       }
     }
 

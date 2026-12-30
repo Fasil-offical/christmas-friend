@@ -10,7 +10,8 @@
     "test": "node --test test/christmas-friend.test.mjs"
   },
   "dependencies": {
-    "firebase": "^11.10.0"
+    "firebase": "^11.10.0",
+    "firebase-admin": "^14.7.0"
   },
   "devDependencies": {
     "vite": "^6.3.5"
