@@ -202,8 +202,9 @@ async function handleAdminNewRound(req, res) {
 
   let decoded;
   try {
-    decoded = await adminAuth.verifyIdToken(match[1], true);
-  } catch {
+    decoded = await adminAuth.verifyIdToken(match[1]);
+  } catch (err) {
+    console.error('Admin new-round verifyIdToken failed:', err?.code || err?.message || err);
     return sendJson(res, 401, { error: 'Invalid or expired sign-in token.' });
   }
 
