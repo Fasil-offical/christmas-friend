@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import {
   auth,
+  authPersistenceReady,
   db,
   DEFAULT_EVENT_ID,
   googleProvider,
@@ -25,6 +26,7 @@ import {
   OperationType
 } from './firebase.js';
 import * as TestDB from './local-db.js';
+import * as LoginCache from './login-cache.js';
 
 // Normalize 127.0.0.1 -> localhost so Firebase Auth authorized domains match
 const standaloneUrl = new URL(window.location.href);
@@ -112,6 +114,16 @@ const els = {
   adminNote: $('adminNote'),
   adminSaveError: $('adminSaveError'),
   adminSaveScheduleBtn: $('adminSaveScheduleBtn'),
+  adminNewRoundBtn: $('adminNewRoundBtn'),
+  rememberedLoginNote: $('rememberedLoginNote'),
+  newRoundDialog: $('newRoundDialog'),
+  newRoundForm: $('newRoundForm'),
+  newRoundTitle: $('newRoundTitle'),
+  newRoundSpinAt: $('newRoundSpinAt'),
+  newRoundGiftAt: $('newRoundGiftAt'),
+  newRoundError: $('newRoundError'),
+  cancelNewRoundBtn: $('cancelNewRoundBtn'),
+  confirmNewRoundBtn: $('confirmNewRoundBtn'),
   toast: $('toast'),
   accountDialog: $('accountDialog'),
   profileAvatar: $('profileAvatar'),
@@ -889,6 +901,7 @@ function renderAdminCard() {
     if (!els.adminTitle.value) els.adminTitle.value = 'Christmas Friend 2026';
     if (!els.adminBudget.value) els.adminBudget.value = '₹500';
     els.adminSpinAt.disabled = false;
+    els.adminNewRoundBtn.hidden = true;
     return;
   }
   if (!els.adminEventForm.contains(document.activeElement)) {
@@ -899,6 +912,7 @@ function renderAdminCard() {
     els.adminNote.value = eventData.note || '';
   }
   els.adminSpinAt.disabled = Boolean(eventData.drawLocked);
+  els.adminNewRoundBtn.hidden = false;
 }
 
 function renderAll() {
@@ -923,6 +937,7 @@ els.signInGoogleBtn.addEventListener('click', async () => {
     showAuthFallback('Embedded preview blocks Google Sign-In popups. Open this page in a browser tab.');
   }
   try {
+    await authPersistenceReady;
     await signInWithPopup(auth, googleProvider);
   } catch (err) {
     const code = err?.code || '';
@@ -945,9 +960,96 @@ els.headerAuthBtn.addEventListener('click', () => {
 
 els.signOutBtn.addEventListener('click', async () => {
   clearListeners();
+  await LoginCache.clearRememberedLogin();
   await signOut(auth);
   closeAnimatedDialog(els.accountDialog);
   showToast('Signed out.');
+});
+
+/* ---------- Admin Clear & Create New Round ---------- */
+els.adminNewRoundBtn.addEventListener('click', () => {
+  if (!isAdmin) return;
+  showError(els.newRoundError, '');
+  const now = new Date();
+  const nextSpin = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  nextSpin.setMinutes(0, 0, 0);
+  const nextGift = new Date(nextSpin.getTime() + 2 * 24 * 60 * 60 * 1000);
+  els.newRoundTitle.value = eventData?.title || 'Christmas Friend';
+  els.newRoundSpinAt.value = toLocalInputValue(nextSpin);
+  els.newRoundGiftAt.value = toLocalInputValue(nextGift);
+  els.newRoundDialog.showModal();
+});
+
+els.cancelNewRoundBtn.addEventListener('click', () => {
+  closeAnimatedDialog(els.newRoundDialog);
+});
+
+els.newRoundForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!isAdmin || !currentUser) return;
+  showError(els.newRoundError, '');
+
+  const title = els.newRoundTitle.value.trim().slice(0, 100);
+  const spinDate = els.newRoundSpinAt.value ? new Date(els.newRoundSpinAt.value) : null;
+  const giftDate = els.newRoundGiftAt.value ? new Date(els.newRoundGiftAt.value) : null;
+  if (!title || !spinDate || !giftDate || Number.isNaN(spinDate.getTime()) || Number.isNaN(giftDate.getTime())) {
+    return showError(els.newRoundError, 'Enter title, spin date/time, and gift meeting date/time.');
+  }
+  if (giftDate.getTime() < spinDate.getTime()) {
+    return showError(els.newRoundError, 'Gift meeting date must be on or after the spin date.');
+  }
+
+  els.confirmNewRoundBtn.disabled = true;
+  try {
+    if (testMode) {
+      await TestDB.clearAndCreateNewTestRound({
+        title,
+        spinAt: spinDate.toISOString(),
+        giftAt: giftDate.toISOString(),
+        budget: els.adminBudget.value.trim().slice(0, 60),
+        note: els.adminNote.value.trim().slice(0, 300)
+      });
+      myAssignmentRevealedLocal = false;
+      isSpinningReveal = false;
+      await refreshTestMode();
+      await closeAnimatedDialog(els.newRoundDialog);
+      showToast('Cleared test round! Ready for new friends.');
+      return;
+    }
+
+    const idToken = await currentUser.getIdToken();
+    const res = await fetch('/api/admin/new-round', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`
+      },
+      body: JSON.stringify({
+        title,
+        spinAt: spinDate.toISOString(),
+        giftAt: giftDate.toISOString(),
+        budget: els.adminBudget.value.trim().slice(0, 60),
+        note: els.adminNote.value.trim().slice(0, 300)
+      })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return showError(els.newRoundError, body.error || 'Could not start a new round.');
+    }
+
+    myAssignment = null;
+    myAssignmentRevealedLocal = false;
+    isSpinningReveal = false;
+    autoDrawAttemptedForSpin = null;
+    autoDrawAttempts = 0;
+    showError(els.spinError, '');
+    await closeAnimatedDialog(els.newRoundDialog);
+    showToast(`Cleared (${body.clearedParticipants || 0} old entries). New round is open!`);
+  } catch (err) {
+    showError(els.newRoundError, err?.message || 'Could not clear and create new round.');
+  } finally {
+    els.confirmNewRoundBtn.disabled = false;
+  }
 });
 
 els.joinForm.addEventListener('submit', async (e) => {
@@ -1308,6 +1410,17 @@ els.snowToggle.addEventListener('change', () => {
 });
 REDUCED_MOTION?.addEventListener?.('change', syncSnow);
 
+async function showRememberedLoginBanner() {
+  const saved = await LoginCache.getRememberedLogin();
+  if (saved?.email) {
+    const label = saved.displayName ? `${saved.displayName} (${saved.email})` : saved.email;
+    els.rememberedLoginNote.textContent = `Last signed in on this device (IndexedDB): ${label}`;
+    els.rememberedLoginNote.hidden = false;
+  } else {
+    els.rememberedLoginNote.hidden = true;
+  }
+}
+
 /* ---------- Auth State (instant UI switch!) ---------- */
 onAuthStateChanged(auth, (user) => {
   if (testMode) return;
@@ -1326,9 +1439,11 @@ onAuthStateChanged(auth, (user) => {
     els.authGateView.hidden = false;
     els.appView.hidden = true;
     els.headerAuthBtn.hidden = true;
+    showRememberedLoginBanner();
     return;
   }
 
+  els.rememberedLoginNote.hidden = true;
   els.authGateView.hidden = true;
   els.appView.hidden = false;
   els.testModeBar.hidden = true;
@@ -1337,6 +1452,7 @@ onAuthStateChanged(auth, (user) => {
   els.headerUserLabel.textContent = (user.displayName || user.email?.split('@')[0] || 'Account').trim().split(/\s+/)[0];
   renderAdminCard();
 
+  LoginCache.saveRememberedLogin(user);
   syncUserProfile(user);
   startDataListeners();
 });

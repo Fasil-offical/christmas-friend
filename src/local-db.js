@@ -215,3 +215,22 @@ export async function resetTestDraw() {
   await txPromise(tx);
   db.close();
 }
+
+export async function clearAndCreateNewTestRound({ title, spinAt, giftAt, budget, note }) {
+  const db = await openTestDb();
+  const tx = db.transaction(['events', 'participants', 'assignments'], 'readwrite');
+  tx.objectStore('assignments').clear();
+  tx.objectStore('participants').clear();
+  tx.objectStore('events').put({
+    id: EVENT_KEY,
+    title: title || 'Christmas Friend',
+    spinAt,
+    giftAt,
+    budget: budget || '',
+    note: note || '',
+    drawLocked: false,
+    drawCompletedAt: null
+  });
+  await txPromise(tx);
+  db.close();
+}

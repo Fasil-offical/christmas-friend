@@ -154,6 +154,116 @@ async function handleAutoDraw(req, res) {
   }
 }
 
+function readJsonBody(req, maxBytes = 8192) {
+  return new Promise((resolve, reject) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > maxBytes) {
+        req.destroy();
+        reject(new Error('Request body too large.'));
+      }
+    });
+    req.on('end', () => {
+      if (!raw.trim()) return resolve({});
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(new Error('Invalid JSON body.'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+async function deleteCollectionIds(colRef) {
+  let totalDeleted = 0;
+  while (true) {
+    // Use .select() so only document IDs are fetched — match fields are never loaded into memory.
+    const snap = await colRef.select().limit(400).get();
+    if (snap.empty) break;
+    const batch = adminDb.batch();
+    for (const docSnap of snap.docs) {
+      batch.delete(docSnap.ref);
+    }
+    await batch.commit();
+    totalDeleted += snap.size;
+    if (snap.size < 400) break;
+  }
+  return totalDeleted;
+}
+
+async function handleAdminNewRound(req, res) {
+  const authHeader = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader);
+  if (!match) {
+    return sendJson(res, 401, { error: 'Missing Authorization Bearer token.' });
+  }
+
+  let decoded;
+  try {
+    decoded = await adminAuth.verifyIdToken(match[1], true);
+  } catch {
+    return sendJson(res, 401, { error: 'Invalid or expired sign-in token.' });
+  }
+
+  const isAdminCaller = decoded.email === 'fasildeathshot@gmail.com' && decoded.email_verified === true;
+  if (!isAdminCaller) {
+    return sendJson(res, 403, { error: 'Only the admin can clear and create a new round.' });
+  }
+
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    return sendJson(res, 400, { error: err.message });
+  }
+
+  const now = Date.now();
+  const title = String(body.title || 'Christmas Friend').trim().slice(0, 100) || 'Christmas Friend';
+  const budget = String(body.budget || '').trim().slice(0, 60);
+  const note = String(body.note || '').trim().slice(0, 300);
+
+  const parsedSpin = body.spinAt ? new Date(body.spinAt) : new Date(now + 24 * 60 * 60 * 1000);
+  const parsedGift = body.giftAt ? new Date(body.giftAt) : new Date(parsedSpin.getTime() + 2 * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(parsedSpin.getTime()) || Number.isNaN(parsedGift.getTime())) {
+    return sendJson(res, 400, { error: 'Invalid spin or gift date.' });
+  }
+  if (parsedGift.getTime() < parsedSpin.getTime()) {
+    return sendJson(res, 400, { error: 'Gift date must be on or after the spin date.' });
+  }
+
+  try {
+    const eventRef = adminDb.collection('events').doc(DEFAULT_EVENT_ID);
+    const clearedAssignments = await deleteCollectionIds(eventRef.collection('assignments'));
+    const clearedParticipants = await deleteCollectionIds(eventRef.collection('participants'));
+
+    const existing = await eventRef.get();
+    const ownerId = existing.exists ? (existing.data()?.ownerId || decoded.uid) : decoded.uid;
+
+    await eventRef.set({
+      title,
+      ownerId,
+      spinAt: parsedSpin,
+      giftAt: parsedGift,
+      budget,
+      note,
+      drawLocked: false,
+      drawCompletedAt: null,
+      updatedAt: FieldValue.serverTimestamp()
+    });
+
+    return sendJson(res, 200, {
+      status: 'reset',
+      clearedParticipants,
+      clearedAssignments
+    });
+  } catch (err) {
+    console.error('Admin new-round error:', err?.message || err);
+    return sendJson(res, 500, { error: 'Could not clear and create new round. Please try again.' });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
@@ -165,6 +275,11 @@ const server = http.createServer(async (req, res) => {
 
   if (urlPath === '/api/auto-draw' && req.method === 'POST') {
     await handleAutoDraw(req, res);
+    return;
+  }
+
+  if (urlPath === '/api/admin/new-round' && req.method === 'POST') {
+    await handleAdminNewRound(req, res);
     return;
   }
 

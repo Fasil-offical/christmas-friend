@@ -77,6 +77,8 @@
         <div class="feat-pill">⏱ Auto spin on schedule</div>
       </div>
 
+      <p id="rememberedLoginNote" class="local-pill inline-pill" hidden></p>
+
       <button type="button" class="btn btn-primary btn-lg google-btn" id="signInGoogleBtn">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path fill="currentColor" d="M21.35 11.1h-9.18v2.73h5.51c-.24 1.27-.96 2.34-2.04 3.06v2.54h3.3c1.93-1.78 3.04-4.4 3.04-7.5 0-.28-.02-.56-.07-.83z"/>
@@ -86,6 +88,8 @@
         </svg>
         Sign in with Google
       </button>
+
+      <p class="help-text">Login session is remembered in your browser (IndexedDB). All event &amp; match data stay on the server.</p>
 
       <button type="button" class="btn btn-quiet" id="enterTestModeBtn">
         Test Mode (No login · IndexedDB)
@@ -268,6 +272,7 @@
           </div>
           <p id="adminSaveError" class="feedback error" role="alert" hidden></p>
           <div class="form-row-end">
+            <button type="button" class="btn btn-quiet danger-link" id="adminNewRoundBtn" hidden>Clear &amp; create new</button>
             <button type="submit" class="btn btn-primary" id="adminSaveScheduleBtn">Save dates</button>
           </div>
         </form>
@@ -280,6 +285,40 @@
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Admin New Round Confirmation Dialog -->
+  <dialog id="newRoundDialog" class="modal" closedby="any" aria-labelledby="newRoundDialogTitle">
+    <div class="modal-body">
+      <div class="modal-head">
+        <h1 id="newRoundDialogTitle" class="modal-title">Clear &amp; create new round?</h1>
+        <form method="dialog">
+          <button type="submit" class="icon-close" aria-label="Close">×</button>
+        </form>
+      </div>
+      <p class="help-text">
+        This clears all current participants and secret matches on the server so new members can join for a fresh Christmas Friend round.
+      </p>
+      <form id="newRoundForm" class="stack-form" style="margin-top: 0.9rem;">
+        <label class="field">
+          <span>New event title *</span>
+          <input id="newRoundTitle" type="text" maxlength="100" required placeholder="Christmas Friend 2027" />
+        </label>
+        <label class="field">
+          <span>New spin date &amp; time *</span>
+          <input id="newRoundSpinAt" type="datetime-local" required />
+        </label>
+        <label class="field">
+          <span>New gift meeting date &amp; time *</span>
+          <input id="newRoundGiftAt" type="datetime-local" required />
+        </label>
+        <p id="newRoundError" class="feedback error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="cancelNewRoundBtn" autofocus>Cancel</button>
+          <button type="submit" class="btn btn-primary" id="confirmNewRoundBtn">Clear &amp; start new</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
 
   <!-- Account Dialog -->
   <dialog id="accountDialog" class="modal" closedby="any" aria-labelledby="accountDialogTitle">
